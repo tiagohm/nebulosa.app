@@ -30,6 +30,7 @@ import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
 import { ProgressBar } from '../ui/ProgressBar'
 import { Readout } from '../ui/Readout'
+import { ReadoutGrid } from '../ui/ReadoutGrid'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { TextInput } from '../ui/TextInput'
@@ -380,7 +381,7 @@ function FrameMetricsReadouts({ metrics, session, hint }: { readonly metrics: Fr
 	]
 
 	return (
-		<div className="grid grid-cols-2 gap-x-3 gap-y-2">
+		<ReadoutGrid>
 			{readouts.map(({ label, value, values, text, caption }) => (
 				<Readout key={label} label={label} caption={caption(deviationFromMedian(value, values))}>
 					{value === undefined ? MISSING : text(value)}
@@ -395,7 +396,7 @@ function FrameMetricsReadouts({ metrics, session, hint }: { readonly metrics: Fr
 					{`≈ ${hint.exposure < 600 ? `${Math.round(hint.exposure)} s` : formatDuration(hint.exposure)}`}
 				</Readout>
 			)}
-		</div>
+		</ReadoutGrid>
 	)
 }
 

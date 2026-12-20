@@ -27,6 +27,7 @@ import { Modal, ModalActions } from '../ui/Modal'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
 import { Readout } from '../ui/Readout'
+import { ReadoutGrid } from '../ui/ReadoutGrid'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { useNow } from '../useNow'
@@ -663,7 +664,7 @@ function GuidingReadouts({ session, pixelScale }: SessionStatusProps) {
 	if (!rms) return null
 
 	return (
-		<div className="grid grid-cols-2 gap-x-3 gap-y-2">
+		<ReadoutGrid>
 			<Readout label="RMS total" caption={`last ${rms.samples === 1 ? 'step' : `${rms.samples} steps`}`}>
 				{formatGuideLength(rms.total, pixelScale)}
 			</Readout>
@@ -672,7 +673,7 @@ function GuidingReadouts({ session, pixelScale }: SessionStatusProps) {
 			</Readout>
 			<Readout label="RMS RA">{formatGuideLength(rms.ra, pixelScale)}</Readout>
 			<Readout label="RMS DEC">{formatGuideLength(rms.dec, pixelScale)}</Readout>
-		</div>
+		</ReadoutGrid>
 	)
 }
 

@@ -14,6 +14,7 @@ import { aborted } from '../http'
 import { captureFramesState, captureFrameThumbnailUrl, frameSourceKey, loadRecentFrames } from '../images/captureframes'
 import { deviationCaption, deviationFromMedian } from '../ui/chart'
 import { Readout } from '../ui/Readout'
+import { ReadoutGrid } from '../ui/ReadoutGrid'
 import { SectionHeading } from '../ui/SectionHeading'
 import { type ConsoleQuantity, metricValue, runLastLight, runSamples } from './console'
 
@@ -97,7 +98,7 @@ export function RunConsole({ run, zone }: { readonly run: SequencerRunSnapshot; 
 // Readouts of the latest frame, each against the median of the run's measured frames once it has enough of them.
 function LastFrameReadouts({ metrics, run }: { readonly metrics: Parameters<typeof metricValue>[0]; readonly run: readonly Parameters<typeof metricValue>[0][] }) {
 	return (
-		<div className="grid grid-cols-2 gap-x-3 gap-y-1">
+		<ReadoutGrid size="small">
 			{READOUTS.map(({ quantity, label, digits, scale, unit, relative }) => {
 				const value = metricValue(metrics, quantity)
 				const values = run.flatMap((each) => {
@@ -110,7 +111,7 @@ function LastFrameReadouts({ metrics, run }: { readonly metrics: Parameters<type
 					</Readout>
 				)
 			})}
-		</div>
+		</ReadoutGrid>
 	)
 }
 

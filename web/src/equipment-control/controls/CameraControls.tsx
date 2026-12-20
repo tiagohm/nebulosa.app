@@ -12,6 +12,7 @@ import { LinkButton } from '../../ui/LinkButton'
 import { Notice } from '../../ui/Notice'
 import { NumberInput } from '../../ui/NumberInput'
 import { Readout } from '../../ui/Readout'
+import { ReadoutGrid } from '../../ui/ReadoutGrid'
 import { COOLING_STOP, controlRuntime, deviceStateOf, sendCommand, startCommand, stopCommand } from '../control'
 import type { InterfaceProps } from '../parts'
 import { useBusyReason } from '../useControl'
@@ -54,11 +55,11 @@ export function CameraControls({ device }: InterfaceProps) {
 			</PanelSection>
 			{(camera.cooler !== undefined || camera.canSetTemperature) && (
 				<PanelSection title="Cooling">
-					<div className="grid grid-cols-3 gap-x-3">
+					<ReadoutGrid columns={3}>
 						<Readout label="Temperature">{camera.temperature === undefined ? MISSING : formatTemperature(camera.temperature)}</Readout>
 						{camera.canSetTemperature && <Readout label="Target">{formatTemperature(target)}</Readout>}
 						{camera.cooler && <Readout label="Power">{formatPercent(camera.cooler.power / 100)}</Readout>}
-					</div>
+					</ReadoutGrid>
 					{camera.cooler?.enabled !== undefined && (
 						<Checkbox label="Cooler on" checked={camera.cooler.enabled} disabled={!!busy} title={busy} onChange={(enabled) => void sendCommand(controlRuntime, { type: 'camera', deviceId: device.id, action: 'cooler', label: enabled ? 'Cooler on' : 'Cooler off', body: { enabled } })} />
 					)}

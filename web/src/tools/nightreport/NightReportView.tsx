@@ -18,6 +18,7 @@ import { LinkButton } from '../../ui/LinkButton'
 import { List, ListGroupHeading, ListItem } from '../../ui/List'
 import { Notice } from '../../ui/Notice'
 import { Readout } from '../../ui/Readout'
+import { ReadoutGrid } from '../../ui/ReadoutGrid'
 import { SectionHeading } from '../../ui/SectionHeading'
 import { Select } from '../../ui/Select'
 import { TONE_TEXT } from '../../ui/StatusBadge'
@@ -343,7 +344,7 @@ function NightBody({ report, timeZone }: NightBodyProps) {
 		<>
 			<div className="flex flex-col gap-4">
 				<p className="m-0 max-w-[75ch] text-sm leading-5 text-pretty text-ink-100">{nightVerdict(report, timeZone)}</p>
-				<div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+				<ReadoutGrid columns={4}>
 					<Readout label="Integration" caption={`${summary.frames > 0 ? counted(summary.frames, 'frame') : 'No frames'}${darkness ? ` · ${keepUnits(formatNightDuration(darkness))} dark` : ''}`}>
 						{keepUnits(formatNightDuration(summary.seconds))}
 					</Readout>
@@ -360,7 +361,7 @@ function NightBody({ report, timeZone }: NightBodyProps) {
 							{summary.failures === 0 ? 'None' : summary.failures}
 						</Readout>
 					)}
-				</div>
+				</ReadoutGrid>
 			</div>
 			<section className="flex flex-col gap-2">
 				<SectionHeading as="h3">Over the night</SectionHeading>

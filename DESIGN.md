@@ -162,6 +162,10 @@ components:
         backgroundColor: '{colors.base-000}'
         rounded: '{rounded.md}'
         padding: '10.5px'
+    tile:
+        backgroundColor: '{colors.base-000}'
+        rounded: '{rounded.md}'
+        padding: '10.5px'
     popover:
         backgroundColor: '{colors.base-200}'
         rounded: '{rounded.md}'
@@ -183,7 +187,7 @@ components:
         height: '24.5px'
     contextual-panel:
         backgroundColor: '{colors.base-000}'
-        width: '280px'
+        width: '320px'
 ---
 
 # Design System: Nebulosa
@@ -203,7 +207,11 @@ Rules:
 - The Words First Rule. A signal colour never carries a state alone: the state is a word (Connected, Slewing, Failed) and the colour only tints it.
 - The One Voice Rule. JetBrains Mono is the only typeface.
 - The Aligned Digits Rule. Every value that can change or be compared (coordinates, temperatures, counts, times, table numbers) uses tabular figures and is right-aligned against its label.
-- The Fixed Frame Rule. Status lives in the status bar, navigation in the rail, context in the right panel.
+- The One Owner Rule. Each feature has one owner screen, where it is configured and commanded; other screens show its state as read-only views that link to it.
+- The Moment Rule. A screen belongs to a moment of the night, not to a resource.
+- The Live Centre Rule. The panel edits; the centre shows what is live. Status lives in the status bar and in the content of the moment's screen, navigation in the rail and the page header, configuration in the contextual panel.
+- The Metre Rule. What is read from a distance is a Readout, three to eight of them in a grid for the live quantities of a screen.
+- The Labelled Rule. A button whose meaning is not universal carries a visible word; icon-only buttons come in groups of at most six under a visible group label.
 - The Flat Desk Rule. Anything that sits in the layout is flat.
 
 Elevation:
@@ -221,13 +229,14 @@ Don't:
 - Don't put a shadow on anything that sits in the layout; shadows are only for floating layers.
 - Don't add a second typeface.
 - Don't let colour carry a state alone.
-- Don't add a status surface, toolbar zone, or frame outside the fixed shell.
+- Don't add a second global status surface, a second frame, or a second editor of a feature; another screen shows its state as a read-only view that links to its owner.
+- Don't leave live state, results, or a graph only in the contextual panel.
 - Don't enlarge controls for touch or a coarse pointer; phones keep the desktop's compact sizes, since touch targets cost the vertical space a small screen lacks.
 
 Do:
 
 - Do use the colour tokens (`base-000`…`base-300`, `line-100`/`line-200`, `ink-100`…`ink-300`, `accent`, the four signals) and add a new token in `web/src/index.css` before using a new colour.
-- (+7 more)
+- (+9 more)
 
 Map: web/src/sky/palette.ts
 Map: web/src/index.css

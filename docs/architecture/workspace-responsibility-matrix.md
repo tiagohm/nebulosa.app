@@ -4,7 +4,9 @@ Part of the [architecture](../ARCHITECTURE.md) of Nebulosa.
 
 Where each feature lives in the UI, and the registry that declares it.
 
-- Each feature has exactly one place in the UI.
+- Each feature has one owner screen, where it is configured and commanded. The commands that start, change, or stop an operation exist only there and, as Abort, in the status bar.
+- The state of a feature may be shown on the screen of any moment that needs it, read-only, as a view that links to the owner, never as a second editor. A view holds no state of its own and fetches nothing the tab does not already mirror; the only commands it may repeat are the Stop of a Sequencer run and the Abort of an operation, the same ones the status bar sends.
+- A feature's owner is the screen of the moment of the night it is used in (planning, preparing the rig, observing, reviewing), not of the resource it needs. Images and Tools below predate this rule and still place their features by resource (a camera tab, a document, nothing); a new feature follows the rule.
 - Workspaces share services, not interfaces.
 - A registry entry without an implementation is planned: listed with its reason, never selectable or openable, and no placeholder panel is created.
 - Selecting a workspace, mode, tool, tab, or profile never starts, stops, or redirects an operation.

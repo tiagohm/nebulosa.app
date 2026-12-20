@@ -18,6 +18,7 @@ import { type CameraIdentity, GUIDING_MAXIMUM_PULSE, GUIDING_MAXIMUM_SEARCH_REGI
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { type PanelAction, panelActionReason } from '../shell/panelActionLayout'
 import { PanelActions } from '../shell/PanelActions'
+import { PanelGroupHeading, PanelState, type PanelStateTone } from '../shell/PanelAnatomy'
 import { CameraStarDetectionSection } from '../stars/CameraStarDetectionSection'
 import { Actions } from '../ui/Actions'
 import { Button } from '../ui/Button'
@@ -95,11 +96,13 @@ import { SessionStateText } from './SessionStateText'
 // Calibration Library from the guide frames: the form's choice is sent at the start and changes the running session too,
 // and while it runs a master can be pinned among those matching its frames. The camera is the panel's target and the
 // guide output the GUIDE_OUTPUT of the setup, which only the Guide Camera has; a missing or unsuitable one says why. The
-// frames take the camera settings of Camera Acquisition without its exposure time, shown under the guide exposure, and
+// frames take the camera settings of Camera Acquisition without its exposure time, shown under Settings, and
 // their stars are detected with the settings of the profile's Star Detection, as
 // Auto Focus does; the guide telescope of the Equipment Setup gives the pixel scale and the calibration step. The form is
 // the camera's, kept in the profile; while a session runs, only its exposure, its dark, and the settle and dither of its
-// commands change it, and the other settings are locked showing the form. The session is the server's, shown here
+// commands change it, and the other settings are locked showing the form. The panel follows the order of every operation
+// panel (PanelAnatomy): the state of the guider in one line; Run, with the session, the guide exposure, the star, and
+// the calibration in use; then, under Settings and collapsed with their summaries, everything set once, the equipment last. The session is the server's, shown here
 // whichever tab started it, and keeps running when the panel unmounts; a click on its current frame selects the star
 // nearest it. The commands of the session state are actions of the panel header: start and stop looping, start and stop
 // guiding, select or clear the star, force a new calibration, clear the calibration, pause the corrections only or the
@@ -207,18 +210,30 @@ export function GuidingSections({ device, availability, guideOutput, mount, sett
 		)
 	}
 
+	// State of the guider in one line: its state while a session lives, why looping cannot start, or how the last ended.
+	const state: { readonly tone: PanelStateTone; readonly text: string } =
+		running && session
+			? { tone: session.state === 'lostLock' ? 'failed' : session.state === 'guiding' ? 'done' : 'running', text: sessionSummaryText(session, pixelScale) }
+			: blocker
+				? { tone: 'blocked', text: `Not ready: ${blocker}` }
+				: session
+					? { tone: session.lost || session.failure ? 'failed' : 'idle', text: `Idle · last session: ${sessionStateText(session)}` }
+					: { tone: 'idle', text: 'Idle' }
+
 	// How Start Guiding gets its calibration, for the summary of Calibration.
 	const calibrationPolicy = settings.recalibrateOnEveryStart ? 'Every start' : settings.autoRestoreCalibration ? 'Restore' : 'When needed'
 
 	return (
 		<>
-			<CollapsibleSection id="images.guiding.session" title="Session" summary={session && sessionSummaryText(session, pixelScale)}>
+			<PanelState tone={state.tone}>{state.text}</PanelState>
+			<CollapsibleSection id="images.guiding.session" title="Run" summary={session && sessionSummaryText(session, pixelScale)}>
 				{session && <SessionStatus session={session} pixelScale={pixelScale} />}
 				{session && running ? (
 					<SessionControls session={session} settings={settings} pending={pending} restorable={saved.candidates?.some(usableCandidate)} calibrationWarning={calibrationWarning} />
 				) : (
 					<PanelActions actions={[{ id: 'loop', icon: 'play', label: 'Start Looping', primary: true, disabled: blocker !== undefined || pending, reason: blocker && panelActionReason(blocker), onClick: start }]} />
 				)}
+				<ExposureTimeInput value={settings.exposureTime} exposure={guidingExposureRange(capabilities?.exposure)} disabled={pending} onChange={changeExposure} />
 				{blocker && <Notice>{blocker}</Notice>}
 				{!running && equipmentMissing && <EquipmentSetupButton />}
 				{error && <Notice error>{formatSentence(error)}</Notice>}
@@ -227,16 +242,16 @@ export function GuidingSections({ device, availability, guideOutput, mount, sett
 			</CollapsibleSection>
 			{session?.star && <StarProfileSection star={session.star} pixelScale={session.pixelScale} frameId={session.frame?.frameId} />}
 			{session && running && <SavedCalibrations session={session} saved={saved} onReview={(calibrationId) => setReview({ kind: 'saved', calibrationId })} />}
+			<PanelGroupHeading>Settings</PanelGroupHeading>
 			<CameraAcquisitionSection
 				id="images.guiding.acquisition"
 				device={device}
 				exposure={exposure}
 				capabilities={capabilities}
+				defaultOpen={false}
 				summary={`${formatExposureTime(settings.exposureTime)} · ${exposure.binX}×${exposure.binY}`}
-				description="The guide frames are LIGHTs taken with the camera settings of Camera Acquisition, shown as the latest frame of the camera and never saved."
-			>
-				<ExposureTimeInput value={settings.exposureTime} exposure={guidingExposureRange(capabilities?.exposure)} disabled={pending} onChange={changeExposure} />
-			</CameraAcquisitionSection>
+				description="The guide frames are LIGHTs taken with the guide exposure of Run and the camera settings of Camera Acquisition, shown as the latest frame of the camera and never saved."
+			/>
 			<DarkSection device={device} session={running ? session : undefined} enabled={settings.useCalibrationLibraryDark} disabled={pending} onEnabled={(useCalibrationLibraryDark) => update({ useCalibrationLibraryDark })} />
 			<CameraStarDetectionSection id="images.guiding.star-detection" device={device} defaultOpen={false} description={(detector) => <>Stars are detected with the Star Detection settings ({detector} detector), chosen when looping starts; the guider accepts those of 5 sigma or more.</>} />
 			<CollapsibleSection id="images.guiding.tracking" title="Tracking" summary={`${TRACKING_LABELS[settings.trackingMode]} · ${settings.searchRegion} px${settings.stickyLockPosition ? ' · sticky' : ''}`} defaultOpen={false}>
@@ -627,7 +642,7 @@ interface SessionStatusProps {
 	readonly pixelScale?: number
 }
 
-// Status of a session: the guider state in words, the progress of the guide exposure, the RMS total
+// Status of a session, under the state line of the panel: the progress of the guide exposure, the RMS total
 // as the panel's Readout once it guided, the legs of a running calibration, or, while the session lives, the failure of
 // the last one with what to do about it, and why the session stopped guiding or ended.
 function SessionStatus({ session, pixelScale }: SessionStatusProps) {
@@ -636,9 +651,6 @@ function SessionStatus({ session, pixelScale }: SessionStatusProps) {
 
 	return (
 		<>
-			<SessionStateText failed={session.state === 'lostLock' || session.lost || session.failure !== undefined} succeeded={session.state === 'guiding'}>
-				{sessionStateText(session)}
-			</SessionStateText>
 			{session.active && <FrameProgress exposure={session.exposureProgress} />}
 			{session.watchdog && <WatchdogStatus watchdog={session.watchdog} />}
 			{rms && rms.samples > 0 && !calibrating && <GuidingReadouts session={session} pixelScale={pixelScale} />}

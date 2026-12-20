@@ -1,17 +1,17 @@
 import { describe, expect, test } from 'bun:test'
-import { fitImageToolBar, IMAGE_TOOL_DEFINITIONS, IMAGE_TOOLS, imageToolBarWidth, imageToolGroup, imageToolSection, imageToolsFor, imageToolUnavailable, TOOL_BAR_BUTTON_WIDTH, TOOL_BAR_DIVIDER_WIDTH, TOOL_BAR_GAP } from './tools'
+import { IMAGE_TOOL_DEFINITIONS, IMAGE_TOOLS, imageToolSection, imageToolsFor, imageToolUnavailable, OPERATION_TOOLS, runningImageTools, TOOL_PICKER_FULL_WIDTH, TOOL_PICKER_GROUPS_WIDTH, TOOL_PICKER_IMAGE_WIDTH, toolPickerLayout, toolPickerSections } from './tools'
 
 const CAMERA_TAB = { source: { kind: 'camera', connectionId: 'conn', deviceId: 'cam' } } as const
 const FILE = { source: { kind: 'file', path: '/images/m42.fits' } } as const
 
 describe('tool registry', () => {
-	test('lists the image tools before the camera operations, each under its category heading', () => {
+	test('lists the camera operations before the image tools', () => {
 		const categories = IMAGE_TOOLS.map((id) => IMAGE_TOOL_DEFINITIONS[id].category)
-		expect(categories.indexOf('camera')).toBeGreaterThan(categories.lastIndexOf('image'))
-		expect(imageToolGroup('inspector')).toBe('Image Tools')
-		expect(imageToolGroup('auto-focus')).toBe('Capture')
-		expect(imageToolGroup('tppa')).toBe('Align')
-		expect(imageToolGroup('flat-wizard')).toBe('Calibrate')
+		expect(categories.indexOf('image')).toBeGreaterThan(categories.lastIndexOf('camera'))
+		expect(imageToolSection('inspector')).toBe('image')
+		expect(imageToolSection('auto-focus')).toBe('capture')
+		expect(imageToolSection('tppa')).toBe('align')
+		expect(imageToolSection('flat-wizard')).toBe('calibrate')
 		for (const id of IMAGE_TOOLS) expect(IMAGE_TOOL_DEFINITIONS[id].id).toBe(id)
 	})
 
@@ -19,15 +19,6 @@ describe('tool registry', () => {
 		expect(IMAGE_TOOLS[IMAGE_TOOLS.indexOf('star-detection') + 1]).toBe('star-profile')
 		expect(IMAGE_TOOL_DEFINITIONS['star-profile']).toMatchObject({ label: 'Star Profile Inspector', category: 'image' })
 		expect(imageToolsFor(FILE)).toContain('star-profile')
-	})
-
-	test('groups every camera operation in the order: capture, align, calibrate', () => {
-		const camera = IMAGE_TOOLS.filter((id) => IMAGE_TOOL_DEFINITIONS[id].category === 'camera')
-		const sections = camera.map(imageToolSection)
-		expect([...new Set(sections)]).toEqual(['capture', 'align', 'calibrate'])
-		expect(sections).toEqual(sections.toSorted((a, b) => ['align', 'capture', 'calibrate'].indexOf(a) - ['capture', 'align', 'calibrate'].indexOf(b)))
-		expect(camera.filter((id) => imageToolSection(id) === 'align')).toEqual(['darv', 'tppa', 'ipolar', 'pointing-model-builder'])
-		expect(camera.filter((id) => imageToolSection(id) === 'calibrate')).toEqual(['flat-wizard', 'dark-library-wizard', 'sensor-characterization'])
 	})
 
 	test('every tool with a panel can be selected', () => {
@@ -46,42 +37,97 @@ describe('tool registry', () => {
 			for (const id of tools) expect(IMAGE_TOOL_DEFINITIONS[id].category).toBe('image')
 		}
 	})
+
+	test('every tool has an icon and a short name no longer than its name', () => {
+		for (const id of IMAGE_TOOLS) {
+			const { icon, short, label } = IMAGE_TOOL_DEFINITIONS[id]
+			expect(icon).toBeTruthy()
+			expect(short).toBeTruthy()
+			expect(short.length).toBeLessThanOrEqual(label.length)
+		}
+
+		expect(new Set(IMAGE_TOOLS.map((id) => IMAGE_TOOL_DEFINITIONS[id].short)).size).toBe(IMAGE_TOOLS.length)
+	})
 })
 
-describe('tool bar', () => {
-	const IMAGE_ONLY = imageToolsFor(FILE)
+describe('tool picker', () => {
+	test('groups the tools of a camera tab in the order of the night, then the image tools', () => {
+		const sections = toolPickerSections(imageToolsFor(CAMERA_TAB))
 
-	test('shows every tool when the bar is wide enough', () => {
-		const width = imageToolBarWidth(IMAGE_TOOLS, false)
-		expect(fitImageToolBar(IMAGE_TOOLS, 'inspector', width)).toEqual({ shown: IMAGE_TOOLS, overflow: [] })
+		expect(sections.map((section) => [section.id, section.label])).toEqual([
+			['align', 'Align'],
+			['capture', 'Capture'],
+			['calibrate', 'Calibrate'],
+			['image', 'Analyze'],
+		])
+		expect(sections[0].tools).toEqual(['darv', 'tppa', 'ipolar', 'pointing-model-builder'])
+		expect(sections[1].tools).toEqual(['camera-acquisition', 'auto-focus', 'guiding', 'target-centering', 'mount-nudge', 'live-stacking'])
+		expect(sections[2].tools).toEqual(['flat-wizard', 'dark-library-wizard', 'sensor-characterization'])
+		expect(sections[3].tools).toEqual(['inspector', 'plate-solver', 'star-detection', 'star-profile', 'streak-detection', 'annotation'])
+		expect(sections.flatMap((section) => section.tools)).toEqual([...IMAGE_TOOLS])
 	})
 
-	test('counts a divider between the image tools and the camera operations', () => {
-		expect(imageToolBarWidth(['inspector', 'plate-solver'], false)).toBe(2 * TOOL_BAR_BUTTON_WIDTH + TOOL_BAR_GAP)
-		expect(imageToolBarWidth(['inspector', 'camera-acquisition'], false)).toBe(2 * TOOL_BAR_BUTTON_WIDTH + TOOL_BAR_DIVIDER_WIDTH + 2 * TOOL_BAR_GAP)
-		expect(imageToolBarWidth(['inspector'], true)).toBe(2 * TOOL_BAR_BUTTON_WIDTH + TOOL_BAR_GAP)
+	test('no section asks for more than six tools to be told apart', () => {
+		for (const section of toolPickerSections(IMAGE_TOOLS)) expect(section.tools.length).toBeLessThanOrEqual(6)
 	})
 
-	test('moves the trailing tools to the overflow list beside its button', () => {
-		const width = imageToolBarWidth(IMAGE_ONLY.slice(0, 3), true)
-		const layout = fitImageToolBar(IMAGE_ONLY, 'inspector', width)
-		expect(layout.shown).toEqual(IMAGE_ONLY.slice(0, 3))
-		expect(layout.overflow).toEqual(IMAGE_ONLY.slice(3))
+	test('a file has only the Analyze section', () => {
+		expect(toolPickerSections(imageToolsFor(FILE)).map((section) => section.id)).toEqual(['image'])
+		expect(toolPickerSections([])).toEqual([])
 	})
 
-	test('keeps the selected tool visible in place of the last one that fits', () => {
-		const width = imageToolBarWidth(['inspector', 'plate-solver', 'guiding'], true)
-		const layout = fitImageToolBar(IMAGE_TOOLS, 'guiding', width)
-		expect(layout.shown).toEqual(['inspector', 'plate-solver', 'guiding'])
-		expect(layout.overflow).not.toContain('guiding')
-		expect(layout.shown.length + layout.overflow.length).toBe(IMAGE_TOOLS.length)
+	test('shows a button for each tool with room, a menu for each section with less, and one menu on a phone', () => {
+		const camera = toolPickerSections(imageToolsFor(CAMERA_TAB))
+
+		expect(toolPickerLayout(TOOL_PICKER_FULL_WIDTH, camera)).toBe('full')
+		expect(toolPickerLayout(TOOL_PICKER_FULL_WIDTH - 1, camera)).toBe('groups')
+		expect(toolPickerLayout(TOOL_PICKER_GROUPS_WIDTH, camera)).toBe('groups')
+		expect(toolPickerLayout(TOOL_PICKER_GROUPS_WIDTH - 1, camera)).toBe('single')
+		expect(toolPickerLayout(0, camera)).toBe('single')
 	})
 
-	test('shows at least the selected tool however narrow the bar is', () => {
-		expect(fitImageToolBar(IMAGE_TOOLS, 'tppa', 0).shown).toEqual(['tppa'])
+	test('a file never shows a lone section menu', () => {
+		const file = toolPickerSections(imageToolsFor(FILE))
+
+		expect(toolPickerLayout(TOOL_PICKER_IMAGE_WIDTH, file)).toBe('full')
+		expect(toolPickerLayout(TOOL_PICKER_IMAGE_WIDTH - 1, file)).toBe('single')
+	})
+})
+
+describe('running tools', () => {
+	const camera = { connectionId: 'conn', deviceId: 'cam' }
+	const focuser = { connectionId: 'conn', deviceId: 'focuser' }
+	const mount = { connectionId: 'conn', deviceId: 'mount' }
+
+	test('marks the tools of the running operations that hold the camera', () => {
+		const running = runningImageTools(
+			[
+				{ kind: 'camera.capture', state: 'running', devices: [camera] },
+				{ kind: 'focuser.autofocus', state: 'running', devices: [focuser, camera] },
+				{ kind: 'mount.tppa', state: 'running', devices: [mount, camera] },
+			],
+			camera,
+		)
+
+		expect([...running].toSorted()).toEqual(['auto-focus', 'camera-acquisition', 'tppa'])
 	})
 
-	test('every tool has an icon', () => {
-		for (const id of IMAGE_TOOLS) expect(IMAGE_TOOL_DEFINITIONS[id].icon).toBeTruthy()
+	test('leaves out an operation that ended, holds another camera, or has no tool', () => {
+		const running = runningImageTools(
+			[
+				{ kind: 'camera.capture', state: 'succeeded', devices: [camera] },
+				{ kind: 'camera.guiding', state: 'running', devices: [{ connectionId: 'conn', deviceId: 'guider' }] },
+				{ kind: 'camera.capture', state: 'running', devices: [{ connectionId: 'other', deviceId: 'cam' }] },
+				{ kind: 'camera.cool', state: 'running', devices: [camera] },
+				{ kind: 'mount.nudge', state: 'running', devices: [mount] },
+			],
+			camera,
+		)
+
+		expect(running.size).toBe(0)
+	})
+
+	test('every operation with a tool names a camera operation', () => {
+		for (const tool of Object.values(OPERATION_TOOLS)) expect(IMAGE_TOOL_DEFINITIONS[tool].category).toBe('camera')
 	})
 })

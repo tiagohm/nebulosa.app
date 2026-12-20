@@ -5,7 +5,7 @@ import { type SkyBand, SKY_LABELS } from '../../location/nightbands'
 import { CHART_TEXT_PX, useFrameWidth } from '../../ui/chart'
 import { ChartLegend, LegendItem } from '../../ui/ChartLegend'
 import { moveIndex } from '../../ui/navigation'
-import { OUTLOOK_LABELS, skyBands } from './astroweather'
+import { moonSpanText, OUTLOOK_LABELS, skyBands } from './astroweather'
 import type { NightEvaluation, ObservingWindow, Outlook, OutlookSegment } from './observing'
 
 // Timeline of a night: one time axis shared by rows of the outlook, then the sky (cloud, seeing, transparency), the weather
@@ -455,7 +455,7 @@ function Chart({ forecast, night, evaluation, timeZone, cursor, onCursor, now, w
 				/>
 				{moon.above.map((span) => (
 					<rect key={span.start} x={scale.x(span.start)} y={scale.y('Moon up') + ROW_HEIGHT / 2 - 3} width={Math.max(1, scale.x(span.end) - scale.x(span.start))} height={6} rx={3} fill="var(--color-ink-200)">
-						<title>{`Moon above the horizon: ${formatClockTime(span.start, timeZone)}–${formatClockTime(span.end, timeZone)}`}</title>
+						<title>{`Moon above the horizon ${moonSpanText(span, display, timeZone)}`}</title>
 					</rect>
 				))}
 				{now > display.start && now < display.end && <line x1={scale.x(now)} x2={scale.x(now)} y1={AXIS_HEIGHT} y2={height} stroke="var(--color-ink-100)" strokeDasharray="1 3" />}

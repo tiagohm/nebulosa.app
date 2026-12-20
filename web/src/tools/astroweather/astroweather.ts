@@ -1,5 +1,6 @@
 import type { AstroWeatherForecast, AstroWeatherNight, AstroWeatherNightRequest, AstroWeatherSunNight, TimeSpan } from 'api'
 import { proxy } from 'valtio'
+import { formatClockTime, formatPercent, formatSpan } from '../../format'
 import { aborted, fetchJson } from '../../http'
 import { nightBands, type SkyBandSpan } from '../../location/nightbands'
 import { locationKey, type SiteLocation, siteObserver } from '../../location/site'
@@ -20,6 +21,10 @@ const FORECAST_REFRESH_MS = 30 * 60_000
 
 // Name of each observing mode.
 export const MODE_LABELS: Readonly<Record<AstroWeatherMode, string>> = { visual: 'Visual', deepSky: 'Deep Sky', planetary: 'Planetary' }
+
+// Name of the part of a night each observing mode can use (usableSpans): astronomical darkness for deep sky, between the
+// civil twilights for visual observing, and sunset to sunrise for planets.
+export const WINDOW_LABELS: Readonly<Record<AstroWeatherMode, string>> = { visual: 'Visual window', deepSky: 'Dark window', planetary: 'Night window' }
 
 // Name of each reading.
 export const OUTLOOK_LABELS: Readonly<Record<Outlook, string>> = { favorable: 'Favorable', variable: 'Variable', unfavorable: 'Unfavorable', unavailable: 'Unavailable' }
@@ -279,4 +284,23 @@ export function coverage(span: TimeSpan, validFrom: number | undefined, validTo:
 // making a day.
 export function skyBands({ sun, display }: AstroWeatherSunNight): readonly SkyBandSpan[] {
 	return nightBands({ display, sunset: sun.sunset, sunrise: sun.sunrise, darkness: sun.darkness, continuousDaylight: sun.daylight === 'continuousAbove' })
+}
+
+// Returns the text of an interval of the Moon above the horizon within the display window of a night, in a time zone. An
+// edge of the window is where the night shown starts or ends, never a moonrise or a moonset, so an interval touching one
+// names only its other end: "until 02:22", "from 23:10", "all night" when it touches both, and "23:10–02:22" otherwise.
+export function moonSpanText(span: TimeSpan, display: TimeSpan, timeZone: string) {
+	const rises = span.start > display.start
+	const sets = span.end < display.end
+	if (rises && sets) return formatSpan(span.start, span.end, timeZone)
+	if (sets) return `until ${formatClockTime(span.end, timeZone)}`
+	return rises ? `from ${formatClockTime(span.start, timeZone)}` : 'all night'
+}
+
+// Returns the text of the Moon over the night shown, in a time zone: how much of it is lit, and when it is above the
+// horizon (moonSpanText), such as "87% lit, up until 02:22".
+export function moonText({ moon, display }: Pick<AstroWeatherNight, 'moon' | 'display'>, timeZone: string) {
+	const lit = `${formatPercent(moon.illuminatedFraction)} lit`
+	if (moon.above.length === 0) return `${lit}, below the horizon`
+	return `${lit}, up ${moon.above.map((span) => moonSpanText(span, display, timeZone)).join(', ')}`
 }

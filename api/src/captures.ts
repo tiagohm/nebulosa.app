@@ -1349,7 +1349,7 @@ export class CameraCaptures implements Disposable {
 			throw new Error(`the output file "${path}" is being saved by another frame`)
 		}
 
-		const header = frameHeaderFacts(object, filter, { mount, focuser, rotator }, time)
+		const header = frameHeaderFacts(object, filter, { mount, focuser, rotator }, time, focalLength)
 		capture.frames.set(generation, { time, path, file: 'saving', capture: used, header })
 		capture.frames.delete(generation - FRAME_HISTORY)
 		this.#writes.set(path, { capture, generation })

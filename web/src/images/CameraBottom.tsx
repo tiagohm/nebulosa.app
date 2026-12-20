@@ -20,7 +20,7 @@ import { LinkButton } from '../ui/LinkButton'
 import { ProgressBar } from '../ui/ProgressBar'
 import { TabStrip } from '../ui/TabStrip'
 import { type BottomView, cameraBottomViews, chooseBottomView, followAutoFocus, followGuidingCalibration } from './bottomview'
-import { captureFramesState, frameSourceKey } from './captureframes'
+import { captureFramesState, frameSourceKey, listedFrameCount } from './captureframes'
 import { CaptureFramesCarousel } from './CaptureFramesCarousel'
 import { type ImageDocument, imagesState, selectImageTool } from './images'
 import type { ImageToolId } from './tools'
@@ -85,8 +85,8 @@ export function CameraBottom({ document, expanded, compact, onToggle }: CameraBo
 	const available = pointing ? [...CAMERA_VIEWS, 'pointing' as const] : CAMERA_VIEWS
 	const chosen = bottom.views[document.key] ?? 'frames'
 	const view = available.includes(chosen) ? chosen : 'frames'
-	const frameKey = frameSourceKey(source.connectionId, source.deviceId)
-	const savedCount = frames.sources[frameKey]?.count ?? frames.frames[frameKey]?.length
+	// Frames the strip lists, so the number of the tab is the one the eye counts in it.
+	const frameCount = listedFrameCount(frames, frameSourceKey(source.connectionId, source.deviceId))
 	const line = <FrameLine cameraKey={key} guiding={guiding} />
 
 	// Shows a tab, expanding the area when it is collapsed.
@@ -118,10 +118,10 @@ export function CameraBottom({ document, expanded, compact, onToggle }: CameraBo
 					tabs={available}
 					value={view}
 					format={(tab) =>
-						tab === 'frames' && savedCount !== undefined ? (
+						tab === 'frames' && frameCount !== undefined ? (
 							<>
 								{BOTTOM_VIEW_LABELS.frames}
-								<span className="pl-1.5 font-mono text-xs text-ink-300 tabular-nums">{formatCount(savedCount)}</span>
+								<span className="pl-1.5 font-mono text-xs text-ink-300 tabular-nums">{formatCount(frameCount)}</span>
 							</>
 						) : (
 							BOTTOM_VIEW_LABELS[tab]

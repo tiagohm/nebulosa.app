@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { CaptureFrameSummary, CaptureSourceSummary, DisplaySettings, LiveStackingSession, ServerEvent } from 'api'
 import { proxy, ref } from 'valtio'
 import { cameraTabKey, connectionCameraTab, followLiveStacks, handleCapturedFrame, holdCameraFrame, reconcileCameraTabs, reconcileCapturedFrames, releaseCameraFrame, selectCameraFrame } from './cameratabs'
-import { type CaptureFramesState, frameUnavailableReason, handleCaptureFramesEvent, loadOlderFrames, loadRecentFrames, refreshCaptureFrames } from './captureframes'
+import { type CaptureFramesState, frameUnavailableReason, handleCaptureFramesEvent, listedFrameCount, loadOlderFrames, loadRecentFrames, refreshCaptureFrames } from './captureframes'
 import { ORIGINAL_DISPLAY_SETTINGS } from './display'
 import { addMeasurement, applyDisplay, DEFAULT_IMAGE_TOOL_PREFERENCES, setAstrometryTarget, setPlannedFraming, closeImage, type ImageSource, type ImagesIo, type ImagesState, isClosable, setImageView } from './images'
 
@@ -676,6 +676,22 @@ describe('frame registry mirror', () => {
 		for (const generation of [1, 2, 3, 4]) handleCaptureFramesEvent(state, event(frame(generation, { file: 'saved' })))
 		expect(state.frames['conn:cam'].map((f) => f.frameId)).toEqual(['s:4', 's:3', 's:2'])
 		expect(state.next['conn:cam']).toBe('2')
+	})
+
+	test('the strip counts the saved frames, and the latest frame while it is a preview not saved', () => {
+		const state = newFrames()
+		expect(listedFrameCount({ sources: {}, latest: {}, frames: {} }, 'conn:cam')).toBeUndefined()
+		expect(listedFrameCount(state, 'conn:cam')).toBe(0)
+
+		handleCaptureFramesEvent(state, event(frame(1)))
+		state.sources['conn:cam'] = { ...state.sources['conn:cam'], count: 0 }
+		expect(listedFrameCount(state, 'conn:cam')).toBe(1)
+
+		handleCaptureFramesEvent(state, event(frame(2, { file: 'saved' })))
+		expect(listedFrameCount(state, 'conn:cam')).toBe(1)
+
+		handleCaptureFramesEvent(state, event(frame(3, { file: 'saving' })))
+		expect(listedFrameCount(state, 'conn:cam')).toBe(2)
 	})
 
 	test('reasons', () => {

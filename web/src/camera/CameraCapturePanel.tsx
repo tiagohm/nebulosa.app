@@ -70,6 +70,9 @@ const START_LABELS: Readonly<Record<CaptureRequest['exposureMode'], string>> = {
 // Frame types, in display order.
 const FRAME_TYPES: readonly CaptureRequest['frameType'][] = ['LIGHT', 'DARK', 'FLAT', 'BIAS']
 
+// Label of each frame type; the request and the files keep the upper-case value.
+const FRAME_TYPE_LABELS: Readonly<Record<CaptureRequest['frameType'], string>> = { LIGHT: 'Light', DARK: 'Dark', FLAT: 'Flat', BIAS: 'Bias' }
+
 // Output modes, in display order.
 const OUTPUT_MODES: readonly CaptureOutputMode[] = ['preview-save', 'preview-only']
 
@@ -209,7 +212,7 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 		<>
 			<PanelState tone={state.tone}>{state.text}</PanelState>
 			<ExposureSection settings={exposure} capabilities={capabilities} disabled={locked} onChange={updateExposure}>
-				<Select label="Frame type" options={FRAME_TYPES} value={settings.frameType} disabled={locked} onChange={(frameType) => update({ frameType })} />
+				<Select label="Frame type" options={FRAME_TYPES} value={settings.frameType} format={(type) => FRAME_TYPE_LABELS[type]} disabled={locked} onChange={(frameType) => update({ frameType })} />
 				{darkOffered && darkEntry && (
 					<>
 						<Checkbox label={`Use dark filter (slot ${darkEntry.slot + 1}: ${wheelSlots ? filterSlotName(wheelSlots, darkEntry.slot) : darkEntry.name})`} checked={useDarkFilter} disabled={locked} onChange={setUseDarkFilter} />
@@ -256,7 +259,6 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 						<Select label="Format" options={xisf ? (['FITS', 'XISF'] as const) : (['FITS'] as const)} value={xisf ? settings.output.format : 'FITS'} disabled={locked} onChange={(format) => updateOutput({ format })} />
 					</>
 				)}
-				{settings.output.mode === 'preview-only' && <Notice>Frames are kept in memory for viewing only; nothing is written.</Notice>}
 			</CollapsibleSection>
 			{session && <CaptureState session={session} />}
 			{frame && <LastFrame frame={frame} cameraId={camera?.equipmentId} {...(session?.sessionId === frame.sessionId && { point: { gain: session.request.gain, offset: session.request.offset, readoutMode: session.request.frameFormat, binX: session.request.binX, binY: session.request.binY } })} />}

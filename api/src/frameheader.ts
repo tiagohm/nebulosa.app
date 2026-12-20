@@ -13,7 +13,7 @@ import { toMeter } from 'nebulosa/src/math/units/distance'
 // be missing from the file. The facts are read when the exposure is commanded, the instant DATE-OBS names, and only added
 // where the driver wrote nothing, except OBJECT, which the request replaces when it names one: the operator, not the
 // driver, knows what the frame is of. The formats and units are those of the Alpaca header of the toolkit, so INDI and
-// Alpaca frames read the same: RA and DEC in degrees (J2000), OBJCTRA and OBJCTDEC sexagesimal.
+// Alpaca frames read the same: RA and DEC in degrees (J2000), OBJCTRA and OBJCTDEC sexagesimal, FOCALLEN in millimeters.
 
 // What a saved frame's header states about what it is of and what took it; each fact is absent when unknown.
 export interface FrameHeaderFacts {
@@ -39,6 +39,8 @@ export interface FrameHeaderFacts {
 	readonly focuserTemperature?: number
 	// Mechanical angle of the rotator, degrees.
 	readonly rotatorAngle?: number
+	// Effective focal length of the telescope the camera images through, focal multiplier included, millimeters, > 0.
+	readonly focalLength?: number
 }
 
 // Devices a frame's facts are read from, each counted only while connected.
@@ -48,10 +50,10 @@ export interface FrameHeaderDevices {
 	readonly rotator?: Rotator
 }
 
-// Reads the facts of a frame whose exposure is commanded at time (Unix milliseconds, UTC): object and filter as given,
-// and the state of the connected mount (its coordinates of date converted to J2000 at time, and its site, each once the
-// driver published one), focuser, and rotator.
-export function frameHeaderFacts(object: string | undefined, filter: string | undefined, { mount, focuser, rotator }: FrameHeaderDevices, time: number): FrameHeaderFacts {
+// Reads the facts of a frame whose exposure is commanded at time (Unix milliseconds, UTC): object, filter, and effective
+// focal length (millimeters) as given, and the state of the connected mount (its coordinates of date converted to J2000 at
+// time, and its site, each once the driver published one), focuser, and rotator.
+export function frameHeaderFacts(object: string | undefined, filter: string | undefined, { mount, focuser, rotator }: FrameHeaderDevices, time: number, focalLength?: number): FrameHeaderFacts {
 	const pointing = mount?.connected && mount.hasEquatorialCoordinate ? equatorialToJ2000(mount.equatorialCoordinate.rightAscension, mount.equatorialCoordinate.declination, timeUnix(time / 1000)) : undefined
 	const site = mount?.connected && mount.hasGeographicCoordinate ? mount.geographicCoordinate : undefined
 
@@ -63,6 +65,7 @@ export function frameHeaderFacts(object: string | undefined, filter: string | un
 		...(site && { siteLatitude: site.latitude, siteLongitude: site.longitude, siteElevation: site.elevation }),
 		...(focuser?.connected && { focuserPosition: focuser.position.value, ...(focuser.hasThermometer && { focuserTemperature: focuser.temperature }) }),
 		...(rotator?.connected && { rotatorAngle: rotator.angle.value }),
+		...(focalLength !== undefined && { focalLength }),
 	}
 }
 
@@ -89,6 +92,7 @@ export function frameHeaderCards(facts: FrameHeaderFacts): FitsHeaderCard[] {
 	add('FOCUSPOS', facts.focuserPosition)
 	add('FOCUSTEM', facts.focuserTemperature)
 	add('ROTATANG', facts.rotatorAngle)
+	add('FOCALLEN', facts.focalLength)
 	return cards
 }
 

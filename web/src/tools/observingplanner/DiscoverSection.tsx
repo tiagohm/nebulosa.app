@@ -137,7 +137,6 @@ function CatalogDiscovery({ location, timeZone, onAdd }: DiscoverSectionProps) {
 						</Button>
 					)}
 				</div>
-				<Notice>Computed locally from the sky catalog and the analytical ephemerides; nothing is asked of the network or of a device.</Notice>
 			</section>
 			{state.discoveryError && <Notice error>{formatSentence(state.discoveryError)}</Notice>}
 			{discovery && (

@@ -48,7 +48,6 @@ Devices and operations:
 - **Mount limits and custom horizon**: Partial, enforced on every slew and while tracking, with a limit past the meridian by pier side, and the horizon drawn by the [Sky Map](sky-map.md) and kept by the [Observing Planner](observing-planner.md); the other planners use a fixed minimum altitude ([Mount Limits](mount-limits.md)).
 - **Observatory cameras**: Implemented ([Observatory Cameras](observatory-cameras.md)).
 - **Alpaca server**: Integration Required, no `api` service and the Tools entry is planned.
-- **PHD2 guiding**: Integration Required.
 - **Safety monitor and weather station devices**: Implemented, read in [Equipment Control](equipment-control.md); a weather station is never compared with a threshold by Nebulosa, and one whose driver judges its readings can be a source of [Safety](safety.md).
 - **Safety shutdown and interlocks**: Implemented, armed by the operator over the safety sources chosen in the Safety tool, combined fail-closed, kept across a restart, and finishing a shutdown once a device it lost is back; the roll-off roof interlock, declared on the dome's equipment, is always in force ([Safety](safety.md)).
 - **Dome slaving with geometry and the dome-ready gate**: Implemented, started by the operator ([Dome Slaving](dome-slaving.md)).

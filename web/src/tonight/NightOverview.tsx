@@ -61,7 +61,7 @@ export function FirstLight({ steps }: { readonly steps: readonly FirstLightStep[
 
 	return (
 		<EmptyState
-			title="Ready for first light"
+			title="Before the first frame"
 			description="Three things stand between this profile and its first frame. Each step opens where it is done."
 			action={
 				<div className="flex w-full max-w-lg flex-col items-center gap-3">

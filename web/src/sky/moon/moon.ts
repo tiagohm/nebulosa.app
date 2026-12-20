@@ -28,9 +28,6 @@ export const MOON_PHASE_NAMES: Readonly<Record<MoonPhaseName, string>> = {
 	waningCrescent: 'Waning Crescent',
 }
 
-// Credit of the color maps, as NASA asks.
-export const MOON_IMAGE_CREDIT = "Color map: NASA's Scientific Visualization Studio, CGI Moon Kit (LRO LROC and LOLA); illustrative colors."
-
 // Says from where and with which side up a drawing is shown.
 export function moonOrientationCaption(almanac: MoonAlmanacResponse, up: 'zenith' | 'north') {
 	const from = almanac.appearance.center === 'topocentric' ? 'From the observer' : "From the Earth's center"

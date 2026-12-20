@@ -75,7 +75,7 @@ export function EquipmentRelations({ profile, setup, runtime, unanswered, onShow
 					<>
 						<CameraEquipment role="GUIDE_CAMERA" setup={setup} runtime={runtime} onShowDevices={onShowDevices} />
 						<TelescopeFields telescope={profile.settings.guideTelescope} onChange={(value) => setGuideTelescopeOptics(profileState, value)}>
-							Gives Guiding its arcsecond scale and calibration step, and the Sky the Guide Camera&apos;s field of view; without a focal length, Guiding reports the RMS in pixels. With an off-axis guider, enter the Main Telescope.
+							Gives Guiding its arcsecond scale and the Sky the field of view of the Guide Camera. With an off-axis guider, enter the Main Telescope.
 						</TelescopeFields>
 						<SetupField guide />
 					</>

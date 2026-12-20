@@ -3,13 +3,14 @@ import { formatClockTime, formatFixed, formatHours, formatLongDateTime, formatPe
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { DataRow } from '../../ui/DataRow'
 import { Notice } from '../../ui/Notice'
-import { SEEING_BANDS, TRANSPARENCY_BANDS } from './astroweather'
+import { moonSpanText, SEEING_BANDS, TRANSPARENCY_BANDS } from './astroweather'
 import { PROVIDER_NAMES } from './ForecastSummary'
 import type { OutlookSegment } from './observing'
 
 // Details of the contextual panel: the sky and the weather of the hour chosen, each naming that hour first, the astronomy of
-// the night, and where everything comes from, summarized by when the forecast was read. Each value the forecast lacks is left out, and what a value means is said where it could be
-// misread: a class is a band, a chance is not an occurrence, and an air temperature is not the temperature of a surface.
+// the night, and where everything comes from, summarized by when the forecast was read. Each value the forecast lacks is
+// left out, and a class is shown with the band it stands for; what the classes mean is said once, in the legend of the
+// timeline.
 
 // Compass points of a wind direction, clockwise from north.
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const
@@ -37,7 +38,7 @@ function hourText(hour: OutlookSegment | undefined, timeZone: string) {
 // Text of the bands the classes of a 7Timer! sample stand for, or none without a class.
 function bandsText(seeing: number | undefined, transparency: number | undefined) {
 	const bands = [seeing ? `seeing ${SEEING_BANDS[seeing - 1]}` : undefined, transparency ? `transparency ${TRANSPARENCY_BANDS[transparency - 1]} mag per airmass` : undefined].filter(Boolean)
-	return bands.length > 0 ? `Classes of the nearest 3-hour sample, not interpolated: ${bands.join(', ')}, the bands of the classes, not measurements.` : undefined
+	return bands.length > 0 ? `Nearest 3-hour sample: ${bands.join(', ')}.` : undefined
 }
 
 export interface SkyConditionsProps {
@@ -99,7 +100,6 @@ export function WeatherConditions({ sample, ending, hour, timeZone }: WeatherCon
 			<Value label="Direction" value={sample?.windDirection === undefined ? undefined : `${compassPoint(sample.windDirection)} (${sample.windDirection}°)`} />
 			<Value label="Gusts" value={ending?.windGust} unit=" km/h" />
 			{!sample && !ending && <Notice>No forecast for this hour.</Notice>}
-			<Notice>A chance is not an occurrence, and surfaces cool below the air temperature, so dew can form above the dew point shown.</Notice>
 		</CollapsibleSection>
 	)
 }
@@ -140,11 +140,11 @@ export function AstronomicalConditions({ night, timeZone }: AstronomicalConditio
 			<DataRow label="Moon lit">{formatPercent(moon.illuminatedFraction)}</DataRow>
 			{moon.above.map((span) => (
 				<DataRow key={span.start} label="Moon up">
-					{formatClockTime(span.start, timeZone)}–{formatClockTime(span.end, timeZone)}
+					{moonSpanText(span, night.display, timeZone)}
 				</DataRow>
 			))}
 			{moon.above.length === 0 && <Notice>The Moon stays below the horizon during this night.</Notice>}
-			<Notice>How much the Moon matters depends on the target and filter, neither of which is known here. Times are the Sun's and the Moon's, computed locally for this site.</Notice>
+			<Notice>The times are the Sun's and the Moon's, computed locally for this site.</Notice>
 		</CollapsibleSection>
 	)
 }

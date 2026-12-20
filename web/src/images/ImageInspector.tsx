@@ -28,18 +28,17 @@ import type { ImageToolPanelProps } from './tools'
 const CHANNEL_NAMES = ['R', 'G', 'B'] as const
 
 // Acquisition fields shown, in display order: label and the formatted value with its unit, absent when the image does
-// not have it. Every field is always listed, so images can be compared at a glance.
+// not have it. Every field is always listed, so images can be compared at a glance. The camera is named under Capture,
+// and the telescope keyword is left to the Header section: an INDI driver writes the name of the mount into it.
 const ACQUISITION_FIELDS: readonly (readonly [label: string, format: (acquisition: ImageAcquisition) => string | undefined])[] = [
 	['Object', (a) => a.object],
-	['Date (UTC)', (a) => a.date && formatDate(a.date)],
+	['Exposure start (UTC)', (a) => a.date && formatDate(a.date)],
 	['Exposure', (a) => (a.exposure === undefined ? undefined : formatExposureTime(a.exposure))],
 	['Filter', (a) => a.filter],
 	['Gain', (a) => a.gain?.toString()],
 	['Offset', (a) => a.offset?.toString()],
 	['Sensor temp.', (a) => (a.temperature === undefined ? undefined : formatTemperature(a.temperature))],
 	['Binning', (a) => a.binning && `${a.binning.x}×${a.binning.y}`],
-	['Camera', (a) => a.camera],
-	['Telescope', (a) => a.telescope],
 	['Focal length', (a) => (a.focalLength === undefined ? undefined : formatMillimeters(a.focalLength))],
 ]
 

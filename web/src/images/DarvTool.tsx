@@ -13,5 +13,5 @@ import type { ImageToolPanelProps } from './tools'
 export function DarvTool({ camera }: ImageToolPanelProps) {
 	const operations = useSnapshot(operationsState)
 	if (!camera) return <EmptyState title="No camera tab" description="Select a camera tab to align the mount with its camera." />
-	return <DarvSections device={camera.device.device} availability={deviceAvailability('camera', camera.device, operations)} mount={camera.mount} settings={camera.settings} />
+	return <DarvSections device={camera.device.device} availability={deviceAvailability('camera', camera.device, operations)} mount={camera.mount} settings={camera.settings} main={camera.role === 'MAIN_CAMERA'} />
 }

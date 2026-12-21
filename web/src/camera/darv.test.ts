@@ -4,7 +4,7 @@ import { deg } from 'nebulosa/src/math/units/angle'
 import { proxy } from 'valtio'
 import { DEFAULT_DARV_SETTINGS, DEFAULT_EXPOSURE_SETTINGS } from '../profile/schema'
 import { cameraKey } from './capture'
-import { darvAdvice, darvBlocker, darvDriftReading, darvProgress, darvFrameMeasurement, darvMeasurementRequest, darvMountSupport, type DarvRuntime, darvSlewRate, darvTrendText, handleDarvEvent, refreshDarv, repeatDarv, startDarv, formatDarvDrift } from './darv'
+import { darvAdvice, darvBlocker, darvDriftReading, darvErrorText, darvProgress, darvFrameMeasurement, darvMeasurementRequest, darvMountSupport, type DarvRuntime, darvSlewRate, darvTrendText, handleDarvEvent, refreshDarv, repeatDarv, startDarv, formatDarvDrift } from './darv'
 
 function newState() {
 	return proxy<DarvRuntime>({ sessions: {}, details: {}, pending: {}, errors: {} })
@@ -199,4 +199,15 @@ test('a drift reads three decimals, exponential below 0.01 px/s, and missing whe
 	expect(formatDarvDrift(0.1234)).toBe('0.123 px/s')
 	expect(formatDarvDrift(0.0042)).toBe('4.2e-3 px/s')
 	expect(formatDarvDrift(Number.NaN)).toBe('—')
+})
+
+test('the focal length goes with a measurement only when known, and the polar error reads in two significant digits', () => {
+	expect('focalLength' in darvMeasurementRequest(DEFAULT_DARV_SETTINGS, DEFAULT_EXPOSURE_SETTINGS, 'SPEED_1')).toBeFalse()
+	expect(darvMeasurementRequest(DEFAULT_DARV_SETTINGS, DEFAULT_EXPOSURE_SETTINGS, 'SPEED_1', undefined, 650).focalLength).toBe(650)
+
+	expect(darvErrorText(undefined)).toBeUndefined()
+	expect(darvErrorText({ status: 'estimated', axis: 'azimuth', magnitude: deg(4.23 / 60), upperBound: false, confidence: 0.8 })).toBe('≈ 4.2′ in azimuth')
+	expect(darvErrorText({ status: 'estimated', axis: 'altitude', magnitude: deg(12.6 / 60), upperBound: false, confidence: 0.8 })).toBe('≈ 13′ in altitude')
+	expect(darvErrorText({ status: 'estimated', axis: 'azimuth', magnitude: deg(38.4 / 3600), upperBound: true, confidence: 0.8 })).toBe('< 38″ in azimuth')
+	expect(darvErrorText({ status: 'geometryDegenerate', axis: 'azimuth' })).toBe('Point nearer the meridian to estimate the azimuth error')
 })

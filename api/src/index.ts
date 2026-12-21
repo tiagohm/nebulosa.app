@@ -1080,7 +1080,7 @@ export type { FrameMetrics } from './framemetrics.analysis'
 export type { LiveCalibrationFallback, LiveFilterCalibration, LiveMasterKind, LiveStackingCalibration } from './livestacking.groups'
 export type { LiveProductCohort, LiveStackingProduct } from './livestacking.store'
 export type { DarvCaptureSettings, DarvEvent, DarvFinishRequest, DarvMeasurement, DarvMeasurementRequest, DarvMeasurementState, DarvMeasurementTrails, DarvRequest, DarvSession, DarvSessionState, DarvSessionSummary, DarvSnapshot, DarvStartResponse } from './darv'
-export type { DarvMeasurementResult, DarvMeasurementStatus, DarvTrail } from './darv.analysis'
+export type { DarvErrorEstimate, DarvMeasurementResult, DarvMeasurementStatus, DarvTrail } from './darv.analysis'
 export type {
 	DarkLibraryWizardAttempt,
 	DarkLibraryWizardCaptureSettings,

@@ -1,7 +1,7 @@
 import type { CameraCapabilities, DeviceSummary } from 'api'
 import type { ReactNode } from 'react'
 import { DeviceLink } from '../equipment-control/DeviceLink'
-import { formatTemperature, formatPercent, formatExposureTime } from '../format'
+import { formatPercent, formatExposureTime } from '../format'
 import type { CameraExposureSettings } from '../profile/schema'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { Button } from '../ui/Button'
@@ -64,11 +64,11 @@ export function CameraGainRow({ settings, capabilities, disabled, onChange }: Om
 	if (!gain && !offset && !bin) return null
 
 	return (
-		<div className="grid grid-cols-2 gap-2">
+		<>
 			{gain && <NumberInput label="Gain" value={Math.min(gain.max, Math.max(gain.min, settings.gain))} min={gain.min} max={gain.max} disabled={disabled} onChange={(value) => onChange({ gain: value })} />}
 			{offset && <NumberInput label="Offset" value={Math.min(offset.max, Math.max(offset.min, settings.offset))} min={offset.min} max={offset.max} disabled={disabled} onChange={(value) => onChange({ offset: value })} />}
 			{bin && <NumberInput label="Binning" value={Math.min(bin.x, settings.binX)} min={1} max={Math.min(bin.x, bin.y)} disabled={disabled} onChange={(value) => onChange({ binX: value, binY: value })} />}
-		</div>
+		</>
 	)
 }
 

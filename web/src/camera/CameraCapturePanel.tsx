@@ -258,10 +258,10 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 			<CollapsibleSection id="images.camera-acquisition.acquisition" title="Mode">
 				<SegmentedControl label="Mode" options={EXPOSURE_MODES} value={settings.exposureMode} format={(mode) => EXPOSURE_MODE_LABELS[mode]} disabled={locked} onChange={(exposureMode) => update({ exposureMode })} />
 				{settings.exposureMode !== 'single' && (
-					<div className="grid grid-cols-2 gap-2">
+					<>
 						{settings.exposureMode === 'fixed' && <NumberInput label="Frames" value={settings.count} min={1} max={MAX_FRAME_COUNT} disabled={locked} onChange={(count) => update({ count })} />}
 						<NumberInput label="Delay" suffix="s" value={settings.delay} min={0} disabled={locked} onChange={(delay) => update({ delay })} />
-					</div>
+					</>
 				)}
 				{settings.frameType === 'LIGHT' && <Checkbox label="Measure frames" title="Measure the stars, HFD, FWHM, and background of each frame; a frame arriving while another is measured is skipped" checked={settings.measure} disabled={locked} onChange={(measure) => update({ measure })} />}
 				<CaptureCommands

@@ -3,6 +3,7 @@ import type { CaptureSession, GuidingSessionSummary, OperationKind, OperationRec
 import { deg } from 'nebulosa/src/math/units/angle'
 import { newControlRuntime } from '../../equipment-control/control'
 import { domeSlavingKey } from '../../equipment-control/domeslaving'
+import { mountStateWord } from '../../equipment-control/lexicon'
 import {
 	absentChip,
 	activeCapture,
@@ -213,7 +214,7 @@ describe('device chips', () => {
 		expect(cameraChip({ temperature: -10 }, undefined, []).text).toBe('')
 		expect(cameraChip(state, undefined, []).title).toBe('Exposing · Sensor -10.0 °C · Cooler 42%')
 		expect(focuserChip({ moving: false, position: { value: 10, min: 0, max: 50, step: 1 }, temperature: 5 }, ['position', 'temperature']).text).toBe('10 5.0°C')
-		expect(mountChip({ ...mount, tracking: true, rightAscension: 0, declination: 0 }, ['status', 'coordinates']).text).toBe('Tracking 00 00 00 +00 00 00')
+		expect(mountChip({ ...mount, tracking: true, rightAscension: 0, declination: 0 }, ['status', 'coordinates']).text).toBe('Tracking 00h 00m 00s +00° 00′ 00″')
 		expect(domeChip(dome, ['azimuth']).text).toBe('90.0°')
 		expect(flatPanelChip({ enabled: true, intensity: { value: 40, min: 0, max: 255, step: 1 } }, ['status', 'brightness']).text).toBe('On 40')
 	})
@@ -224,8 +225,8 @@ describe('device chips', () => {
 		const state = { temperature: -10, exposing: true }
 		expect(cameraChip(state, undefined, ['temperature'])).toMatchObject({ text: 'Exposing -10.0°C', tone: 'active' })
 		expect(cameraChip(state, undefined, []).text).toBe('Exposing')
-		expect(mountChip({ ...mount, slewing: true, rightAscension: 0, declination: 0 }, ['coordinates'])).toMatchObject({ text: 'Slewing 00 00 00 +00 00 00', tone: 'active' })
-		expect(mountChip({ ...mount, tracking: true, rightAscension: 0, declination: 0 }, ['coordinates'])).toMatchObject({ text: '00 00 00 +00 00 00', tone: 'idle' })
+		expect(mountChip({ ...mount, slewing: true, rightAscension: 0, declination: 0 }, ['coordinates'])).toMatchObject({ text: 'Slewing 00h 00m 00s +00° 00′ 00″', tone: 'active' })
+		expect(mountChip({ ...mount, tracking: true, rightAscension: 0, declination: 0 }, ['coordinates'])).toMatchObject({ text: '00h 00m 00s +00° 00′ 00″', tone: 'idle' })
 		expect(mountChip({ ...mount, tracking: true }, ['status'])).toMatchObject({ text: 'Tracking', tone: 'ok' })
 	})
 
@@ -240,8 +241,9 @@ describe('device chips', () => {
 		expect(mountChip({ ...mount, parking: true, homing: true }).text).toBe('Parking')
 	})
 
-	test('a still mount shows parked, then tracking, then idle', () => {
-		expect(mountChip(mount).text).toBe('Idle')
+	test('a still mount shows parked, then tracking, then not tracking, the word Equipment Control uses', () => {
+		expect(mountChip(mount)).toMatchObject({ text: 'Not tracking', tone: 'idle', state: 'Not tracking' })
+		expect(mountChip(mount).state).toBe(mountStateWord(mount))
 		expect(mountChip({ ...mount, tracking: true }).text).toBe('Tracking')
 		expect(mountChip({ ...mount, parked: true, tracking: true }).text).toBe('Parked')
 		expect(mountChip(undefined).moving).toBe(false)
@@ -363,8 +365,8 @@ describe('device chips', () => {
 		expect(roleDetail('MOUNT', 'connected', device, control('mount', { ...mount, slewing: true, rightAscension: 0, declination: 0 }))).toEqual({
 			state: { text: 'Slewing', tone: 'active' },
 			readings: [
-				{ label: 'RA', value: '00 00 00' },
-				{ label: 'Dec', value: '+00 00 00' },
+				{ label: 'RA', value: '00h 00m 00s' },
+				{ label: 'Dec', value: '+00° 00′ 00″' },
 			],
 		})
 		expect(roleDetail('MOUNT', 'connected', device, control('mount', { ...mount, tracking: true }))).toEqual({ state: { text: 'Tracking', tone: 'ok' }, readings: [] })

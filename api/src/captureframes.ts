@@ -7,7 +7,7 @@ import type { AppDatabase } from './database'
 import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
 import type { FrameMetrics } from './framemetrics.analysis'
 import { errorResponse } from './http'
-import type { ImageAcquisition, ImageInfo, ImageStore } from './images'
+import type { Binning, ImageAcquisition, ImageInfo, ImageStore } from './images'
 import type { OperationDevice } from './operations'
 import { ClientPresence } from './websocket'
 
@@ -221,6 +221,12 @@ interface StoredFrame {
 
 // Frame of the registry, with what only lives in memory.
 interface FrameEntry extends StoredFrame {
+	// Optics its preview named, completed as those of a capture are (#completedOptics); absent when it named none. A saved
+	// frame reads the optics its capture recorded instead, which survive a restart.
+	optics?: FrameOptics
+	// Binning its preview named, the one its request asked for; absent when it named none. A saved frame reads the binning
+	// its capture recorded instead.
+	binning?: Binning
 	// Id of the open document holding the pixels; absent when none is open.
 	imageId?: string
 	// Description of that document.
@@ -275,6 +281,11 @@ export interface CaptureFrameSummary {
 	readonly acquisition?: ImageAcquisition
 	// What Frame Metrics measured of the frame; absent when it was not measured.
 	readonly metrics?: FrameMetrics
+	// Optics the frame was taken through, which give its image scale with its binning: the ones its capture recorded, else
+	// the ones its preview named; absent for a frame of another operation, or one whose capture named no focal length.
+	readonly optics?: FrameOptics
+	// Binning its capture recorded, else the one its preview named, else the one its header names; absent when none is known.
+	readonly binning?: Binning
 	// Whether the frame has a thumbnail, served by GET /api/capture-frames/frames/:frameId/thumbnail; absent when not.
 	readonly thumbnail?: true
 	// Name of the saved file, without its directory; absent when only previewed.
@@ -792,17 +803,19 @@ export class CaptureFrameRegistry implements Disposable {
 	previewed(info: ImageInfo, frame: CaptureFrame, cameraName: string, origin: CaptureFrameOrigin = 'capture') {
 		const { sessionId, generation, connectionId, deviceId, time, path, file, frameType, width, height, channels, cfa, bitpix, acquisition } = frame
 		const cameraId = this.#cameras.resolvedEquipment({ connectionId, deviceId })
+		const optics = this.#completedOptics(frame.optics, cameraId)
+		const { binning } = frame
 		const source = this.#source(connectionId, deviceId, cameraName, cameraId)
 		const { key } = source
 		const frameId = captureFrameId(sessionId, generation)
 		let entry = this.#frames(source).find((e) => e.frameId === frameId)
 
 		if (entry) {
-			Object.assign(entry, { width, height, channels, cfa, bitpix, acquisition })
+			Object.assign(entry, { width, height, channels, cfa, bitpix, acquisition, optics, binning })
 			// The write may have completed before the frame was decoded.
 			if (entry.file !== 'saved' && entry.file !== 'failed') entry.file = file
 		} else {
-			entry = { frameId, origin, sequence: ++this.#counter, connectionId, deviceId, cameraName, cameraId, sessionId, generation, time, frameType, width, height, channels, cfa, bitpix, acquisition, path, file, revision: 0, restored: false }
+			entry = { frameId, origin, sequence: ++this.#counter, connectionId, deviceId, cameraName, cameraId, sessionId, generation, time, frameType, width, height, channels, cfa, bitpix, acquisition, optics, binning, path, file, revision: 0, restored: false }
 		}
 
 		entry.imageId = info.id
@@ -968,11 +981,17 @@ export class CaptureFrameRegistry implements Disposable {
 		return this.database.db.query<CameraLightRow, [number, number]>(`SELECT ${LIGHT_COLUMNS}, camera_id, camera_name FROM capture_frames WHERE frame_type = 'LIGHT' AND origin = 'capture' AND time >= ? AND time < ? ORDER BY time, sequence`).all(from, to).map(cameraLightOf)
 	}
 
-	// Returns what a capture used for a frame, with the snooped rotator resolved to its equipment, and optics the camera
-	// reported no pixel size for completed with the one its equipment (cameraId) declares, as a square pixel.
-	#captureSettings({ rotator, optics, ...settings }: FrameCaptureInput, cameraId: string | undefined): FrameCaptureSettings {
+	// Returns optics the camera reported no pixel size for completed with the one its equipment (cameraId) declares, as a
+	// square pixel; the optics as given otherwise, and undefined without optics.
+	#completedOptics(optics: FrameOptics | undefined, cameraId: string | undefined): FrameOptics | undefined {
 		const declared = optics && !optics.pixelSize && cameraId !== undefined ? this.#cameras.equipmentSensor(cameraId)?.pixelSize : undefined
-		const completed = optics && (declared !== undefined ? { ...optics, pixelSize: { x: declared, y: declared } } : optics)
+		return optics && (declared !== undefined ? { ...optics, pixelSize: { x: declared, y: declared } } : optics)
+	}
+
+	// Returns what a capture used for a frame, with the snooped rotator resolved to its equipment, and its optics completed
+	// (#completedOptics).
+	#captureSettings({ rotator, optics, ...settings }: FrameCaptureInput, cameraId: string | undefined): FrameCaptureSettings {
+		const completed = this.#completedOptics(optics, cameraId)
 		const equipmentId = rotator && this.#cameras.resolvedEquipment(rotator.device)
 		return { ...settings, ...(completed && { optics: completed }), ...(rotator && { rotator: { ...(equipmentId !== undefined && { equipmentId }), angle: rotator.angle } }) }
 	}
@@ -1229,8 +1248,36 @@ export class CaptureFrameRegistry implements Disposable {
 
 	// Returns a frame of a camera as published, named by the device of the camera now.
 	#summary({ connectionId, deviceId }: SourceEntry, frame: FrameEntry): CaptureFrameSummary {
-		const { frameId, origin, sequence, revision, cameraName, sessionId, generation, time, frameType, width, height, channels, bitpix, cfa, acquisition, metrics, thumbnail, path, file, imageId } = frame
-		return { frameId, origin, sequence, revision, connectionId, deviceId, cameraName, sessionId, generation, time, frameType, width, height, channels, bitpix, cfa, acquisition, metrics, ...(thumbnail && { thumbnail }), fileName: path && basename(path), file, imageId, ...this.#availability(frame) }
+		const { frameId, origin, sequence, revision, cameraName, sessionId, generation, time, frameType, width, height, channels, bitpix, cfa, acquisition, metrics, capture, thumbnail, path, file, imageId } = frame
+		const optics = capture?.optics ?? frame.optics
+		const binning = capture ? { x: capture.binX, y: capture.binY } : (frame.binning ?? acquisition?.binning)
+		return {
+			frameId,
+			origin,
+			sequence,
+			revision,
+			connectionId,
+			deviceId,
+			cameraName,
+			sessionId,
+			generation,
+			time,
+			frameType,
+			width,
+			height,
+			channels,
+			bitpix,
+			cfa,
+			acquisition,
+			metrics,
+			...(optics && { optics }),
+			...(binning && { binning }),
+			...(thumbnail && { thumbnail }),
+			fileName: path && basename(path),
+			file,
+			imageId,
+			...this.#availability(frame),
+		}
 	}
 
 	// Returns a camera as published.

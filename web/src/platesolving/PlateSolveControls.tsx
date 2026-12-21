@@ -6,7 +6,7 @@ import { formatFixed, formatPercent } from '../format'
 import { externalToolsState } from '../settings/externaltools'
 import { summaryOf } from '../settings/ExternalToolStatus'
 import { navigate, routeState } from '../shell/route'
-import { formatDeclination, formatRightAscension } from '../sky/format'
+import { formatDeclination, formatRightAscension, PRECISE_COORDINATE_DIGITS } from '../sky/format'
 import { LinkButton } from '../ui/LinkButton'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
@@ -183,9 +183,10 @@ export function AngleField({ label, hour = false, value, placeholder, disabled, 
 	)
 }
 
-// Formats an angle hint for its field: hours for a right ascension, degrees otherwise; empty when absent.
+// Formats an angle for its field: hours for a right ascension, degrees otherwise, with the decimals of a typed coordinate,
+// since leaving the field parses its text again; empty when absent.
 function formatHint(angle: number | undefined, hour: boolean) {
-	return angle === undefined ? '' : hour ? formatRightAscension(angle) : formatDeclination(angle)
+	return angle === undefined ? '' : hour ? formatRightAscension(angle, PRECISE_COORDINATE_DIGITS.rightAscension) : formatDeclination(angle, PRECISE_COORDINATE_DIGITS.declination)
 }
 
 // Returns hints without the absent ones.

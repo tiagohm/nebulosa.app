@@ -11,6 +11,7 @@ import { useWorkspacePanel, WorkspaceLayout } from '../../shell/WorkspaceLayout'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
+import { LinkButton } from '../../ui/LinkButton'
 import { Notice } from '../../ui/Notice'
 import { SegmentedControl } from '../../ui/SegmentedControl'
 import { Select } from '../../ui/Select'
@@ -31,6 +32,7 @@ import {
 	eventHalfWidth,
 	FALLBACK_LABELS,
 	GALILEAN_MOONS,
+	grsNotice,
 	inspectedMoon,
 	interpolateTrack,
 	type JupiterPlannerState,
@@ -183,11 +185,14 @@ export function JupiterPlanner() {
 		})
 	}
 
-	// Opens the panel on the Great Red Spot section.
+	// Opens the panel on the Great Red Spot section, the one home of the model's form.
 	const openGrs = () => {
 		setSectionOpen(collapsibleSections, 'jupiter.grs', true)
 		panelState.setOpen(true)
 	}
+
+	// What the view says of the model, with the action that opens its form.
+	const spotNotice = grsNotice(grs.grs)
 
 	// Lists every kind and every moon again.
 	const selectAll = () => {
@@ -296,7 +301,11 @@ export function JupiterPlanner() {
 							</PanZoomSurface>
 							{inspected && <MoonInspector moon={inspected} planet="Jupiter" planetRadiusKm={JUPITER_EQUATORIAL_RADIUS_KM} onClose={() => (jupiterPlannerState.selectedMoon = undefined)} />}
 							{state.stateError && <Notice error>{formatSentence(state.stateError)}</Notice>}
-							{grs.grs && !grs.grs.model && <Notice>No Great Red Spot model: the spot is not drawn and its transits are not predicted.</Notice>}
+							{spotNotice && (
+								<Notice>
+									{spotNotice.text} <LinkButton onClick={openGrs}>{spotNotice.action}</LinkButton>
+								</Notice>
+							)}
 						</div>
 						{range && (
 							<div className="min-w-0 lg:col-span-2 lg:row-start-1">

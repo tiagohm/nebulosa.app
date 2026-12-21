@@ -19,9 +19,9 @@ test('reads a focuser at its logical position', () => {
 	expect(readoutOf(device('f', 'focuser'), s, 20)).toEqual({ value: '49980 steps', caption: 'Idle' })
 })
 
-test('reads the state of a mount, idle when it neither moves nor tracks', () => {
+test('reads the state of a mount, not tracking when it neither moves nor tracks', () => {
 	const mount = { rightAscension: 0, declination: 0, parked: false, parking: false, homing: false, moving: false, slewing: false, tracking: false }
-	expect(readoutOf(device('m', 'mount'), states({ mount: { m: mount } }))?.value).toBe('Idle')
+	expect(readoutOf(device('m', 'mount'), states({ mount: { m: mount } }))?.value).toBe('Not tracking')
 	expect(readoutOf(device('m', 'mount'), states({ mount: { m: { ...mount, tracking: true } } }))?.value).toBe('Tracking')
 	expect(readoutOf(device('m', 'mount'), states({ mount: { m: { ...mount, slewing: true, tracking: true } } }))?.value).toBe('Slewing')
 })

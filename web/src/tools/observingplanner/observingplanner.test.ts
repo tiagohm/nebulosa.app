@@ -327,7 +327,14 @@ describe('handoffs', () => {
 			{ kind: 'constellation', code: 'ORI' },
 			{ kind: 'coordinates', rightAscension: 1, declination: -0.5 },
 		]
-		expect(refs.map((ref) => plannerTarget(ref, 'Sky Point'))).toEqual([{ kind: 'catalog', id: 1 }, { kind: 'body', code: '599' }, undefined, { kind: 'minorBody', spkId: '1', designation: '1' }, undefined, { kind: 'coordinates', name: 'Sky Point (03 49 10.99, -28 38 52.40)', rightAscension: 1, declination: -0.5 }])
+		expect(refs.map((ref) => plannerTarget(ref, 'Sky Point'))).toEqual([
+			{ kind: 'catalog', id: 1 },
+			{ kind: 'body', code: '599' },
+			undefined,
+			{ kind: 'minorBody', spkId: '1', designation: '1' },
+			undefined,
+			{ kind: 'coordinates', name: 'Sky Point (03h 49m 11.0s, −28° 38′ 52″)', rightAscension: 1, declination: -0.5 },
+		])
 	})
 
 	test('adding from the Sky opens the tool with the target pending and changes nothing else', () => {

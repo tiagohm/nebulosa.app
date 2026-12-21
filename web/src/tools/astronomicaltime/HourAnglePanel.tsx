@@ -1,8 +1,8 @@
-import { formatRA } from 'nebulosa/src/math/units/angle'
 import { useSnapshot } from 'valtio'
 import { formatHourAngle, formatZonedDateTime, formatSentence } from '../../format'
 import { useActiveTimeZone } from '../../location/useLocation'
 import { CollapsibleSection } from '../../shell/CollapsibleSection'
+import { formatRightAscension, PRECISE_COORDINATE_DIGITS } from '../../sky/format'
 import { skyState } from '../../sky/sky'
 import { Button } from '../../ui/Button'
 import { Notice } from '../../ui/Notice'
@@ -31,7 +31,12 @@ export function HourAnglePanel() {
 		<CollapsibleSection id="tools.astronomicalTime.hourAngle" title="Hour Angle" summary={hourAngleSummary(rightAscension, rightAscensionError, result?.hourAngle)} defaultOpen={false}>
 			<TextInput label="Apparent RA of date" suffix="h" placeholder="05 30 00" value={rightAscension} onChange={(e) => (astronomicalTimeState.rightAscension = e.target.value)} />
 			{rightAscensionError && <Notice error>{formatSentence(rightAscensionError)}</Notice>}
-			<Button variant="secondary" disabled={!position} title={position ? 'Copies the apparent right ascension of date of the Sky selection' : 'Select an object in the Sky first'} onClick={() => position && (astronomicalTimeState.rightAscension = formatRA(position.rightAscension, 2))}>
+			<Button
+				variant="secondary"
+				disabled={!position}
+				title={position ? 'Copies the apparent right ascension of date of the Sky selection' : 'Select an object in the Sky first'}
+				onClick={() => position && (astronomicalTimeState.rightAscension = formatRightAscension(position.rightAscension, PRECISE_COORDINATE_DIGITS.rightAscension))}
+			>
 				Use Sky Selection
 			</Button>
 			{position && <Notice>The Sky selection was computed for {formatZonedDateTime(position.time, timeZone)}.</Notice>}

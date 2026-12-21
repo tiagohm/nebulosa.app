@@ -1,16 +1,17 @@
 import type { CoverState, DomeState, GuideOutputState, MountState, WheelState } from 'api'
 import { mountMotion } from './mountActivity'
 
-// State words of the devices: the one vocabulary the device list, the header of a device, and its controls use, so a
-// device reads the same wherever Equipment Control shows it, and an idle mount reads Idle as in the status bar. Every
-// word describes what the device reports, never a commanded value.
+// State words of the devices: the one vocabulary the device list, the header of a device, its controls, the status bar,
+// and the Sky use, so a device reads the same wherever the app shows it. Every word describes what the device reports,
+// never a commanded value.
 
 // Display name of each dome shutter state.
 export const SHUTTER_LABELS: Readonly<Record<DomeState['shutterState'], string>> = { UNKNOWN: 'Unknown', OPEN: 'Open', CLOSED: 'Closed', OPENING: 'Opening', CLOSING: 'Closing', ERROR: 'Error' }
 
-// Returns the state of a mount: its motion (mountMotion), otherwise Parked, Tracking, or Idle.
+// Returns the state of a mount: its motion (mountMotion), otherwise Parked, Tracking, or Not tracking. An unparked mount
+// that does not track drifts against the sky, so it never reads Idle.
 export function mountStateWord(mount: Pick<MountState, 'parking' | 'homing' | 'moving' | 'slewing' | 'parked' | 'tracking'>): string {
-	return mountMotion(mount) ?? (mount.parked ? 'Parked' : mount.tracking ? 'Tracking' : 'Idle')
+	return mountMotion(mount) ?? (mount.parked ? 'Parked' : mount.tracking ? 'Tracking' : 'Not tracking')
 }
 
 // The toolkit's slewing of a dome is never read here or in the status bar: it is only the aggregate of the rotation

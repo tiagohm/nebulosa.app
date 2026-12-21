@@ -1,5 +1,5 @@
 import type { MountCoordinate, MountState } from 'api'
-import { formatDEC, formatRA, toDeg } from 'nebulosa/src/math/units/angle'
+import { toDeg } from 'nebulosa/src/math/units/angle'
 import { useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { roleDevice } from '../../equipment/equipment'
@@ -13,7 +13,7 @@ import { useActiveSite, useActiveTimeZone } from '../../location/useLocation'
 import { activeProfile, activeSetup, profileState } from '../../profile/profile'
 import { PanelSection } from '../../shell/ContextualPanel'
 import { navigate, routeState, toolRoute } from '../../shell/route'
-import { formatDeclination, formatRightAscension } from '../../sky/format'
+import { formatDeclination, formatRightAscension, PRECISE_COORDINATE_DIGITS } from '../../sky/format'
 import { horizontalOf } from '../../sky/mount'
 import { Actions } from '../../ui/Actions'
 import { Button } from '../../ui/Button'
@@ -42,7 +42,7 @@ import { firstReason, useBusyReason } from '../useControl'
 const FRAMES = ['JNOW', 'J2000', 'ALTAZ', 'ECLIPTIC', 'GALACTIC'] as const satisfies readonly MountCoordinate['frame'][]
 
 // Display name of each frame.
-const FRAME_LABELS: Readonly<Record<MountCoordinate['frame'], string>> = { JNOW: 'JNow', J2000: 'J2000', ALTAZ: 'Alt/Az', ECLIPTIC: 'Ecliptic', GALACTIC: 'Galactic' }
+const FRAME_LABELS: Readonly<Record<MountCoordinate['frame'], string>> = { JNOW: 'Of date', J2000: 'J2000', ALTAZ: 'Alt/Az', ECLIPTIC: 'Ecliptic', GALACTIC: 'Galactic' }
 
 // Labels of the longitude-like and latitude-like components of each frame.
 const COMPONENT_LABELS: Readonly<Record<MountCoordinate['frame'], readonly [string, string]>> = {
@@ -108,8 +108,8 @@ export function MountControls({ device }: InterfaceProps) {
 	return (
 		<>
 			<PanelSection title="Position">
-				<DataRow label="RA (JNow)">{formatRightAscension(mount.rightAscension)}</DataRow>
-				<DataRow label="Dec (JNow)">{formatDeclination(mount.declination)}</DataRow>
+				<DataRow label="RA (of date)">{formatRightAscension(mount.rightAscension)}</DataRow>
+				<DataRow label="Dec (of date)">{formatDeclination(mount.declination)}</DataRow>
 				{horizontal && (
 					<>
 						<DataRow label="Altitude">{formatDegrees(horizontal.altitude)}</DataRow>
@@ -259,11 +259,11 @@ function TargetSection({ mount, deviceId, busy, observer }: TargetSectionProps) 
 	const syncReason = firstReason(busy, mount.parked && 'Unpark the mount first', mount.parking && 'Wait until the mount is parked', (!target.x || !target.y) && 'Enter both coordinates')
 	const slewReason = firstReason(syncReason, !observer && 'Select an observing site in the top bar')
 
-	// Fills the coordinate the mount reports, in JNow, sexagesimal like the readout.
+	// Fills the coordinate the mount reports, of date, sexagesimal like the readout with the decimals of a typed coordinate.
 	function useCurrent() {
 		setFrame('JNOW')
-		setX(formatRA(mount.rightAscension, 2))
-		setY(formatDEC(mount.declination, 1))
+		setX(formatRightAscension(mount.rightAscension, PRECISE_COORDINATE_DIGITS.rightAscension))
+		setY(formatDeclination(mount.declination, PRECISE_COORDINATE_DIGITS.declination))
 	}
 
 	function slew(action: 'goto' | 'flip') {

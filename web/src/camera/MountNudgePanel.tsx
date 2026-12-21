@@ -208,8 +208,8 @@ export function MountNudgeSections({ mount, camera, orientation }: MountNudgeTar
 					<DataRow label="Tracking" tone={state?.connected && !state.parked && !state.tracking ? 'warning' : undefined}>
 						{state?.connected ? (state.tracking ? 'On' : 'Off') : MISSING}
 					</DataRow>
-					<DataRow label="RA (JNow)">{state?.connected ? formatRightAscension(state.rightAscension) : MISSING}</DataRow>
-					<DataRow label="Dec (JNow)">{state?.connected ? formatDeclination(state.declination) : MISSING}</DataRow>
+					<DataRow label="RA (of date)">{state?.connected ? formatRightAscension(state.rightAscension) : MISSING}</DataRow>
+					<DataRow label="Dec (of date)">{state?.connected ? formatDeclination(state.declination) : MISSING}</DataRow>
 					<DataRow label="Camera">{cameraStatus(cameraSession)}</DataRow>
 				</DataList>
 				{!blocker && !captureRunning(cameraSession) && <Notice>Start a loop in Acquisition to watch the field move; it keeps running when you come back here.</Notice>}

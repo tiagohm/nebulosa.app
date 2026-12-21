@@ -3,7 +3,26 @@ import type { FlatWizardFilterRun, FlatWizardSessionSummary } from 'api'
 import { proxy } from 'valtio'
 import { DEFAULT_EXPOSURE_SETTINGS, DEFAULT_FLAT_WIZARD_FILTER, DEFAULT_FLAT_WIZARD_SETTINGS, type FlatWizardSettings } from '../profile/schema'
 import { cameraKey } from './capture'
-import { continueFlatWizard, darkFlatGroups, flatWizardBlocker, flatWizardFilterName, flatWizardPreflight, flatWizardRequest, flatWizardResultNotes, flatWizardStepText, flatWizardRunning, type FlatWizardRuntime, handleFlatWizardEvent, refreshFlatWizard, startFlatWizard, stopFlatWizard } from './flatwizard'
+import {
+	continueFlatWizard,
+	darkFlatGroups,
+	flatTargetAdu,
+	flatTargetPercent,
+	flatTargetSuffix,
+	flatWizardBlocker,
+	flatWizardFilterName,
+	flatWizardPreflight,
+	flatWizardRequest,
+	flatWizardResultNotes,
+	flatWizardStepText,
+	flatWizardRunning,
+	type FlatWizardRuntime,
+	formatFlatTargetRange,
+	handleFlatWizardEvent,
+	refreshFlatWizard,
+	startFlatWizard,
+	stopFlatWizard,
+} from './flatwizard'
 
 function newState() {
 	return proxy<FlatWizardRuntime>({ sessions: {}, pending: {}, errors: {} })
@@ -152,6 +171,17 @@ test('commands carry a fresh token, the step id, and record failures', async () 
 	expect(requests[3].url).toBe('/api/flat-wizard/s1/stop')
 	expect(state.errors[KEY]).toBeUndefined()
 	expect(state.pending[KEY]).toBeUndefined()
+})
+
+test('the target is edited in percent of the 16-bit range and kept in ADU, to the nearest 100 ADU', () => {
+	expect(formatFlatTargetRange(DEFAULT_FLAT_WIZARD_FILTER.targetRange)).toBe('31–53 % of full scale')
+	expect(flatTargetSuffix(20000)).toBe('% · 20,000 ADU')
+	expect(flatTargetPercent(65535)).toBe(100)
+	expect(flatTargetAdu(31)).toBe(20300)
+	expect(flatTargetAdu(100)).toBe(65500)
+	expect(flatTargetAdu(-5)).toBe(0)
+	// A level shown as its percent and typed back keeps the percent shown.
+	for (const adu of [20000, 35000, 12345]) expect(Math.round(flatTargetPercent(flatTargetAdu(Math.round(flatTargetPercent(adu)))))).toBe(Math.round(flatTargetPercent(adu)))
 })
 
 test('a filter is named as the wheel names its slot, or by its 1-based slot number', () => {

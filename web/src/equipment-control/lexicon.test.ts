@@ -6,8 +6,9 @@ import { firstReason } from './useControl'
 
 const mount = { parking: false, homing: false, moving: false, slewing: false, parked: false, tracking: false }
 
-test('names an idle mount Idle, as the status bar does', () => {
-	expect(mountStateWord(mount)).toBe('Idle')
+test('names an unparked mount that does not track Not tracking', () => {
+	expect(mountStateWord(mount)).toBe('Not tracking')
+	expect(mountStateWord({ ...mount, tracking: true })).toBe('Tracking')
 	expect(mountStateWord({ ...mount, parked: true })).toBe('Parked')
 	expect(mountStateWord({ ...mount, parking: true, slewing: true })).toBe('Parking')
 })

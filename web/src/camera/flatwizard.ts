@@ -20,7 +20,7 @@ import { nanoid } from 'nanoid'
 import type { FlatDiagnosticCode, FlatPlane } from 'nebulosa/src/imaging/analysis/flat/types'
 import { proxy } from 'valtio'
 import type { RoleAvailability } from '../equipment/availability'
-import { formatList } from '../format'
+import { formatCount, formatList } from '../format'
 import { type ApiFetch, browserFetch, deviceUrl, jsonInit } from '../http'
 import type { CameraExposureSettings, FlatWizardSettings } from '../profile/schema'
 import { SnapshotRefreshes } from '../refresh'
@@ -272,6 +272,34 @@ export interface FlatWizardFilterProblems {
 	readonly brightness?: string
 	// Why the target level cannot be reached.
 	readonly target?: string
+}
+
+// Full scale the target level of a flat is edited against, in ADU: the 16-bit range. The level itself is stored in ADU; a
+// sensor that saturates lower is caught by the wizard's clipping check, not by this scale.
+export const FLAT_TARGET_FULL_SCALE = 65535
+
+// Resolution of a target level typed as a percent, in ADU.
+const FLAT_TARGET_ADU_STEP = 100
+
+// Returns a target level in ADU as a percent of the 16-bit range (FLAT_TARGET_FULL_SCALE), unrounded.
+export function flatTargetPercent(adu: number): number {
+	return (adu / FLAT_TARGET_FULL_SCALE) * 100
+}
+
+// Returns the target level in ADU of a percent of the 16-bit range, to the nearest 100 ADU and within the range.
+export function flatTargetAdu(percent: number): number {
+	const adu = Math.round((percent / 100) * (FLAT_TARGET_FULL_SCALE / FLAT_TARGET_ADU_STEP)) * FLAT_TARGET_ADU_STEP
+	return Math.min(FLAT_TARGET_FULL_SCALE, Math.max(0, adu))
+}
+
+// Returns the unit a target field shows after its percent: the level in ADU it stores, such as "% · 20,000 ADU".
+export function flatTargetSuffix(adu: number): string {
+	return `% · ${formatCount(adu)} ADU`
+}
+
+// Returns a target range in ADU as whole percents of the 16-bit range: "31–53 % of full scale".
+export function formatFlatTargetRange([minimum, maximum]: readonly [number, number]): string {
+	return `${Math.round(flatTargetPercent(minimum))}–${Math.round(flatTargetPercent(maximum))} % of full scale`
 }
 
 // Returns what keeps a filter group from starting, said as the fix, for the fields to show under them: the exposure bounds

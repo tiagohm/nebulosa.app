@@ -8,26 +8,26 @@ const DECIMAL = { format: 'decimal', precision: 1 } as const
 
 describe('sky positions', () => {
 	test('are sexagesimal with the chosen decimals', () => {
-		expect(formatRightAscensionAs(hour(10.734506), SEXAGESIMAL)).toBe('10 44 04.2')
-		expect(formatDeclinationAs(deg(-59.601983), SEXAGESIMAL)).toBe('-59 36 07.1')
-		expect(formatRightAscensionAs(hour(10.734506), { format: 'sexagesimal', precision: 0 })).toBe('10 44 04')
+		expect(formatRightAscensionAs(hour(10.734506), SEXAGESIMAL)).toBe('10h 44m 04.2s')
+		expect(formatDeclinationAs(deg(-59.601983), SEXAGESIMAL)).toBe('−59° 36′ 07.1″')
+		expect(formatRightAscensionAs(hour(10.734506), { format: 'sexagesimal', precision: 0 })).toBe('10h 44m 04s')
 	})
 
 	test('carry a rounded 60 into the next field and wrap a full turn of right ascension', () => {
-		expect(formatRightAscensionAs(hour(23 + 59 / 60 + 59.99 / 3600), SEXAGESIMAL)).toBe('00 00 00.0')
-		expect(formatDeclinationAs(deg(89 + 59 / 60 + 59.99 / 3600), SEXAGESIMAL)).toBe('+90 00 00.0')
+		expect(formatRightAscensionAs(hour(23 + 59 / 60 + 59.99 / 3600), SEXAGESIMAL)).toBe('00h 00m 00.0s')
+		expect(formatDeclinationAs(deg(89 + 59 / 60 + 59.99 / 3600), SEXAGESIMAL)).toBe('+90° 00′ 00.0″')
 		expect(formatRightAscensionAs(deg(359.9999999), DECIMAL)).toBe('0.00000°')
 	})
 
 	test('are decimal degrees with four more decimals, right ascension normalized', () => {
 		expect(formatRightAscensionAs(-deg(1), DECIMAL)).toBe('359.00000°')
 		expect(formatDeclinationAs(deg(12.5), DECIMAL)).toBe('+12.50000°')
-		expect(formatDeclinationAs(deg(-0.25), DECIMAL)).toBe('-0.25000°')
+		expect(formatDeclinationAs(deg(-0.25), DECIMAL)).toBe('−0.25000°')
 	})
 
 	test('keep the sign of a declination just south of the equator', () => {
-		expect(formatDeclinationAs(-1e-9, SEXAGESIMAL)).toBe('-00 00 00.0')
-		expect(formatDeclinationAs(-1e-9, DECIMAL)).toBe('-0.00000°')
+		expect(formatDeclinationAs(-1e-9, SEXAGESIMAL)).toBe('−00° 00′ 00.0″')
+		expect(formatDeclinationAs(-1e-9, DECIMAL)).toBe('−0.00000°')
 	})
 
 	test('write a non-finite coordinate as missing', () => {
@@ -37,8 +37,9 @@ describe('sky positions', () => {
 		expect(formatSkyPosition([Number.NaN, 0], 'ICRS', SEXAGESIMAL)).toBe(MISSING)
 	})
 
-	test('name their frame on the clipboard', () => {
+	test('reach the clipboard as plain text that names their frame', () => {
 		expect(formatSkyPosition([hour(10.734506), deg(-59.601983)], 'FK5 J2000', SEXAGESIMAL)).toBe('10 44 04.2 -59 36 07.1 (FK5 J2000)')
+		expect(formatSkyPosition([-deg(1), deg(-0.25)], 'ICRS', DECIMAL)).toBe('359.00000° -0.25000° (ICRS)')
 	})
 })
 

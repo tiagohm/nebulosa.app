@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { CaptureFrameSummary } from 'api'
-import { captureFrameThumbnailUrl, DEVIATION_MIN_FRAMES, frameDeviation } from './captureframes'
+import { captureFrameThumbnailUrl, DEVIATION_MIN_FRAMES, frameDeviation, frameFileText, measuredFrameLookup, namesFrameConnection } from './captureframes'
 
 // A saved light frame of a session, measured with a half-flux diameter when one is given.
 function frame(generation: number, hfd?: number, sessionId = 'session'): CaptureFrameSummary {
@@ -34,6 +34,32 @@ test('the deviation of a frame is taken over the measured frames of its session,
 	expect(frameDeviation([...frames.slice(0, DEVIATION_MIN_FRAMES - 1), frames[0]], frames[0])).toBeUndefined()
 	// A median of an even count is the mean of the two middle values.
 	expect(frameDeviation([...frames, frame(8, 3)], frames[4])).toMatchObject({ median: 2.05, count: 6 })
+})
+
+test('a measurement reads with its own frame, else with a frame of its capture session, never of another session', () => {
+	const lookup = measuredFrameLookup([undefined, frame(3), frame(2), frame(1), frame(1, undefined, 'other')])
+	expect(lookup('session:1', 'session')?.generation).toBe(1)
+	// A frame a newer preview replaced, or that no page fetched, reads with its session's newest frame.
+	expect(lookup('session:9', 'session')?.generation).toBe(3)
+	expect(lookup('other:1', 'other')?.sessionId).toBe('other')
+	expect(lookup('third:1', 'third')).toBeUndefined()
+})
+
+test('the file of a frame is one row: saved with its name, in memory as a preview, or why it cannot be opened', () => {
+	expect(frameFileText({ availability: 'file', file: 'saved', fileName: 'M31_0001.fits' })).toEqual({ text: 'Saved · M31_0001.fits', failed: false })
+	expect(frameFileText({ availability: 'memory', file: 'saved', fileName: 'M31_0001.fits' }).text).toBe('Saved · M31_0001.fits')
+	expect(frameFileText({ availability: 'saving', file: 'saving', fileName: 'M31_0002.fits' }).text).toBe('Saving · M31_0002.fits')
+	expect(frameFileText({ availability: 'memory' })).toEqual({ text: 'In memory (preview)', failed: false })
+	expect(frameFileText({ availability: 'unavailable', reason: 'fileMissing', file: 'saved', fileName: 'M31_0001.fits' })).toEqual({ text: 'Saved file missing', failed: true })
+	expect(frameFileText({ availability: 'unavailable', reason: 'expired' })).toEqual({ text: 'No longer in memory', failed: true })
+	expect(frameFileText({ availability: 'memory', file: 'failed' })).toEqual({ text: 'Save failed · in memory', failed: true })
+})
+
+test('the connection of a frame is named only when another one is open, or its own is not', () => {
+	expect(namesFrameConnection('a', [{ id: 'a' }])).toBeFalse()
+	expect(namesFrameConnection('a', [{ id: 'a' }, { id: 'b' }])).toBeTrue()
+	expect(namesFrameConnection('a', [{ id: 'b' }])).toBeTrue()
+	expect(namesFrameConnection('a', [])).toBeTrue()
 })
 
 test('the thumbnail of a frame is a route of the frame', () => {

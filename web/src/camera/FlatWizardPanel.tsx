@@ -56,6 +56,10 @@ import {
 	flatWizardRuntime,
 	flatWizardShowsStep,
 	flatWizardStepText,
+	flatTargetAdu,
+	flatTargetPercent,
+	flatTargetSuffix,
+	formatFlatTargetRange,
 	startFlatWizard,
 	stopFlatWizard,
 } from './flatwizard'
@@ -425,7 +429,7 @@ function FilterRow({ index, filter, name, wheel, dark, named, brightness, open, 
 	const range = filter.brightnessRange ?? (brightness ? [Math.max(1, brightness.min), brightness.max] : [1, 255])
 
 	return (
-		<GroupDisclosure title={`${index + 1}. ${name}`} status={invalid ? 'Check the fields' : `${filter.count} ${filter.count === 1 ? 'frame' : 'frames'} · ${filter.targetRange[0]}–${filter.targetRange[1]} ADU${searchesBrightness ? ' · brightness search' : ''}`} invalid={invalid} open={open} onToggle={onToggle}>
+		<GroupDisclosure title={`${index + 1}. ${name}`} status={invalid ? 'Check the fields' : `${filter.count} ${filter.count === 1 ? 'frame' : 'frames'} · ${formatFlatTargetRange(filter.targetRange)}${searchesBrightness ? ' · brightness search' : ''}`} invalid={invalid} open={open} onToggle={onToggle}>
 			{named && <TextInput label="Filter name" placeholder={`Filter ${filter.slot + 1}`} value={filter.name ?? ''} disabled={disabled} onChange={(e) => onChange({ name: e.target.value || undefined })} />}
 			{slots ? (
 				<Select label="Wheel slot" options={slots} value={String(filter.slot)} format={(value) => `${Number(value) + 1}: ${flatWizardFilterName(wheel?.names ?? [], Number(value))}`} disabled={disabled} onChange={(value) => onChange({ slot: Number(value) })} />
@@ -459,9 +463,9 @@ function FilterRow({ index, filter, name, wheel, dark, named, brightness, open, 
 				</>
 			)}
 			{problems.exposure && <Notice error>{formatSentence(problems.exposure)}</Notice>}
-			<NumberInput label="Target min" value={filter.targetRange[0]} min={0} step={100} suffix="ADU" disabled={disabled} onChange={(minimum) => onChange({ targetRange: [minimum, filter.targetRange[1]] })} />
-			<NumberInput label="Target max" value={filter.targetRange[1]} min={0} step={100} suffix="ADU" disabled={disabled} onChange={(maximum) => onChange({ targetRange: [filter.targetRange[0], maximum] })} />
-			<Notice error={problems.target !== undefined}>{problems.target ?? 'The target applies to the brightest plane of the frame; the other planes of a color sensor are only checked for clipping.'}</Notice>
+			<NumberInput label="Target min" value={flatTargetPercent(filter.targetRange[0])} min={0} max={100} suffix={flatTargetSuffix(filter.targetRange[0])} disabled={disabled} onChange={(minimum) => onChange({ targetRange: [flatTargetAdu(minimum), filter.targetRange[1]] })} />
+			<NumberInput label="Target max" value={flatTargetPercent(filter.targetRange[1])} min={0} max={100} suffix={flatTargetSuffix(filter.targetRange[1])} disabled={disabled} onChange={(maximum) => onChange({ targetRange: [filter.targetRange[0], flatTargetAdu(maximum)] })} />
+			<Notice error={problems.target !== undefined}>{problems.target ?? 'Percent of the 16-bit range, on the brightest plane; the other planes, and a sensor that saturates lower, are left to the clipping check.'}</Notice>
 			{brightness && (
 				<>
 					<Checkbox label={searchesBrightness ? 'Set the first brightness' : 'Set panel brightness'} checked={filter.brightness !== undefined} disabled={disabled} onChange={(set) => onChange({ brightness: set ? brightness.value : undefined })} />

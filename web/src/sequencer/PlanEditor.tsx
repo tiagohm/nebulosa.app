@@ -1,7 +1,6 @@
 import type { CampaignEntry, CameraCapabilities, CameraRange, SequencerBlock, SequencerDither, SequencerNightWindows, SequencerOrdering, SequencerPlan, SequencerPlanDetail, SequencerPolicies, SequencerSettings, SequencerTarget, SequencerTargetNight } from 'api'
 import { cn } from 'cn'
 import { DEG2RAD, RAD2DEG } from 'nebulosa/src/core/constants'
-import { formatDEC, formatRA } from 'nebulosa/src/math/units/angle'
 import { type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { cameraCampaigns, campaignsState } from '../campaigns/campaigns'
@@ -10,6 +9,7 @@ import { formatSpan } from '../format'
 import { useActiveSite, useActiveTimeZone } from '../location/useLocation'
 import { collapsibleSections, setSectionOpen } from '../shell/collapsible'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
+import { formatDeclination, formatRightAscension, PRECISE_COORDINATE_DIGITS } from '../sky/format'
 import { CenterSearch } from '../tools/framing/CenterSearch'
 import { Button } from '../ui/Button'
 import { useFrameWidth } from '../ui/chart'
@@ -1029,7 +1029,7 @@ interface AngleInputProps {
 // Sexagesimal angle, applied only when the text is wholly an angle: while it is not, the field says so and the value
 // held stays, so what the field shows and what the plan holds never disagree unseen.
 function AngleInput({ label, value, hours = false, live = false, onChange }: AngleInputProps) {
-	const shown = (angle: number | undefined) => (angle === undefined ? '' : hours ? formatRA(angle) : formatDEC(angle))
+	const shown = (angle: number | undefined) => (angle === undefined ? '' : hours ? formatRightAscension(angle, PRECISE_COORDINATE_DIGITS.rightAscension) : formatDeclination(angle, PRECISE_COORDINATE_DIGITS.declination))
 	const [text, setText] = useState(shown(value))
 	const parsed = strictAngle(text, hours)
 	const invalid = text.trim() !== '' && parsed === undefined

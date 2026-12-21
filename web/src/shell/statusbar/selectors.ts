@@ -1,5 +1,4 @@
 import type { CameraCapabilities, CapturePhase, CaptureSession, CoverState, DeviceSummary, DomeState, FlatPanelState, FocuserState, GuidingSessionSummary, MountState, OperationKind, OperationProgress, OperationRecord, RotatorState, WeatherState, WheelState, SequencerRunSnapshot } from 'api'
-import { formatDEC, formatRA, normalizeAngle } from 'nebulosa/src/math/units/angle'
 import type { AutoFocusRuntime } from '../../camera/autofocus'
 import { type CaptureRuntime, cameraKey, captureRunning, frameProgress } from '../../camera/capture'
 import type { DarkLibraryWizardRuntime } from '../../camera/darklibrarywizard'
@@ -14,6 +13,7 @@ import type { TppaRuntime } from '../../camera/tppa'
 import type { ProfileConnectionsStatus } from '../../connection/useProfileConnections'
 import { watchedDeviceState, type ControlView } from '../../equipment-control/control'
 import { type DomeSlavingMirror, domeSlavingKey } from '../../equipment-control/domeslaving'
+import { mountStateWord } from '../../equipment-control/lexicon'
 import { mountMotion } from '../../equipment-control/mountActivity'
 import { mountSiteDiffers, mountSiteDistance } from '../../equipment-control/mountSite'
 import { weatherReadings, weatherSafety } from '../../equipment-control/weather'
@@ -25,6 +25,7 @@ import type { ServerLink } from '../../notifications/notifications'
 import { OPERATION_LABELS } from '../../operations'
 import { DEFAULT_STATUS_CHIPS, type StatusChipField, type StatusChipRole } from '../../profile/schema'
 import { runActivity } from '../../sequencer/sequencer'
+import { formatDeclination, formatRightAscension } from '../../sky/format'
 import type { IconName } from '../../ui/Icon'
 
 // Pure view-model selectors of the status bar. Every selector is scoped to the active profile's open server
@@ -462,14 +463,14 @@ export function cameraChip(state: Partial<Pick<CameraCapabilities, 'temperature'
 	return { ...chipReading({ status, temperature, cooler }, fields, status ? 'active' : 'idle'), moving: false, title, state: status ?? 'Idle', readings }
 }
 
-// Returns the reading of a mount: its motion (mountMotion), otherwise parked, then tracking, then idle, and its
-// reported equatorial coordinates of date.
+// Returns the reading of a mount: its state word (mountStateWord), active while it moves, and its reported equatorial
+// coordinates of date.
 export function mountChip(state: (Pick<MountState, 'parking' | 'homing' | 'slewing' | 'moving' | 'parked' | 'tracking'> & Partial<Pick<MountState, 'rightAscension' | 'declination'>>) | undefined, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS.MOUNT.fields): ChipValue {
 	if (!state) return UNREPORTED
 	const motion = mountMotion(state)
-	const status = motion ?? (state.parked ? 'Parked' : state.tracking ? 'Tracking' : 'Idle')
+	const status = mountStateWord(state)
 	const { rightAscension, declination } = state
-	const position = rightAscension !== undefined && declination !== undefined ? [formatRA(normalizeAngle(rightAscension), false), formatDEC(declination, false)] : undefined
+	const position = rightAscension !== undefined && declination !== undefined ? [formatRightAscension(rightAscension, 0), formatDeclination(declination, 0)] : undefined
 	const coordinates = position?.join(' ')
 	return {
 		...chipReading({ status, coordinates }, fields, motion ? 'active' : status === 'Tracking' ? 'ok' : 'idle'),

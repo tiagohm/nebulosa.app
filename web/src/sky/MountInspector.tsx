@@ -1,5 +1,6 @@
 import { useSnapshot } from 'valtio'
 import { controlRuntime } from '../equipment-control/control'
+import { mountStateWord } from '../equipment-control/lexicon'
 import { formatDegrees, formatFullTurn } from '../format'
 import type { GeographicLocation } from '../location/site'
 import { CollapsibleSection } from '../shell/CollapsibleSection'
@@ -26,14 +27,6 @@ export interface MountInspectorProps {
 	readonly onOpenFraming?: () => void
 }
 
-// Motion state of a mount, as one line.
-function motionOf(state: { readonly slewing: boolean; readonly parked: boolean; readonly parking: boolean; readonly tracking: boolean }) {
-	if (state.parking) return 'Parking'
-	if (state.slewing) return 'Slewing'
-	if (state.parked) return 'Parked'
-	return state.tracking ? 'Tracking' : 'Stopped'
-}
-
 // Mount view of the Object Inspector.
 export function MountInspector({ mountRef, observer, onOpenFraming }: MountInspectorProps) {
 	const runtime = mountView(useSnapshot(mountRuntime), useSnapshot(controlRuntime))
@@ -49,10 +42,10 @@ export function MountInspector({ mountRef, observer, onOpenFraming }: MountInspe
 				<ObjectTitle name={same ? runtime.target?.name || 'Mount' : 'Mount'} kind="Mount position" />
 				<PanelActions actions={[{ id: 'framing', icon: 'frame', label: 'Open in Framing', disabled: !onOpenFraming, reason: 'the mount position is known in real time only, while connected', onClick: onOpenFraming }]} />
 			</CollapsibleSection>
-			<CollapsibleSection id="sky.position" title="Position" summary={state ? motionOf(state) : undefined}>
+			<CollapsibleSection id="sky.position" title="Position" summary={state ? mountStateWord(state) : undefined}>
 				{point && state ? (
 					<>
-						<DataRow label="State">{motionOf(state)}</DataRow>
+						<DataRow label="State">{mountStateWord(state)}</DataRow>
 						<DataRow label="RA (of date)">{formatRightAscension(point.rightAscension)}</DataRow>
 						<DataRow label="Dec (of date)">{formatDeclination(point.declination)}</DataRow>
 						{horizontal && (

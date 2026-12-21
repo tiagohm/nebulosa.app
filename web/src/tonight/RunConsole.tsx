@@ -9,9 +9,10 @@ import { guidingRuntime } from '../camera/guiding'
 import { GuidingGraph } from '../camera/GuidingGraph'
 import { TemperatureFitChart } from '../camera/TemperatureFitChart'
 import { useWatchedDevices } from '../equipment/useEquipment'
-import { formatClockTime, formatExposureTime, formatFixed, formatSigned, MISSING } from '../format'
+import { formatClockTime, formatCount, formatExposureTime, formatFixed, formatSigned, MISSING } from '../format'
 import { aborted } from '../http'
-import { captureFramesState, captureFrameThumbnailUrl, frameSourceKey, loadRecentFrames } from '../images/captureframes'
+import { captureFramesState, captureFrameThumbnailUrl, frameSourceKey, loadRecentFrames, measuredFrameLookup } from '../images/captureframes'
+import { type FrameFacts, frameFullScale, frameReadings, frameScale } from '../images/framereadings'
 import { openCameraTool } from '../images/opencameratool'
 import { type ConsoleQuantity, metricValue, runLights, runSamples } from '../sequencer/console'
 import { deviationCaption, deviationFromMedian } from '../ui/chart'
@@ -52,16 +53,38 @@ export interface ConsoleData {
 	readonly fit?: Extract<TemperatureCoefficientFit, { status: 'fitted' }>
 }
 
-// Readouts of the latest frame: quantity, label, which carries the unit so the figures of a row of four stay short,
-// digits, the factor from the measured value to the one shown (the background is a fraction of the full scale, shown in
-// percent) with the unit of its deviation, and whether that deviation from the median reads relative (in percent) or as
-// a difference.
-const READOUTS: readonly { readonly quantity: ConsoleQuantity; readonly label: string; readonly digits: number; readonly scale: number; readonly unit: string; readonly relative: boolean }[] = [
-	{ quantity: 'hfd', label: 'HFD, px', digits: 2, scale: 1, unit: ' px', relative: false },
-	{ quantity: 'stars', label: 'Stars', digits: 0, scale: 1, unit: '', relative: true },
-	{ quantity: 'eccentricity', label: 'Eccentricity', digits: 2, scale: 1, unit: '', relative: false },
-	{ quantity: 'background', label: 'Bkg, %', digits: 2, scale: 100, unit: ' %', relative: true },
-]
+// Readout of the latest frame: its quantity, its label, which carries the unit so the figures of a row of four stay short,
+// the value shown of a measurement of a frame (undefined when it has none), its decimals with the unit of its deviation,
+// and whether that deviation from the median reads relative (in percent) or as a difference.
+interface ConsoleReadout {
+	readonly quantity: ConsoleQuantity
+	readonly label: string
+	readonly value: (metrics: FrameMetrics, frame?: FrameFacts) => number | undefined
+	readonly digits: number
+	readonly unit: string
+	readonly relative: boolean
+}
+
+// Returns the readouts of the latest frame in the units its facts allow: the HFD in arcseconds once its optics are known,
+// else in pixels, and the background in ADU of an integer frame, else in percent of the full scale. Each measurement of
+// the night is read with the facts of its frame or of its capture session (measuredFrameLookup), since the blocks of a run
+// may bin differently; one whose frame and session the tab does not hold has no value in arcseconds or ADU, so it is left
+// out of the baseline rather than scaled by another block's optics.
+function consoleReadouts(frame: FrameFacts | undefined): readonly ConsoleReadout[] {
+	const hfd: ConsoleReadout =
+		frameScale(frame) === undefined ? { quantity: 'hfd', label: 'HFD, px', value: (metrics) => metrics.hfd, digits: 2, unit: ' px', relative: false } : { quantity: 'hfd', label: 'HFD, ″', value: (metrics, facts) => scaled(metrics.hfd, frameScale(facts)), digits: 1, unit: '″', relative: false }
+	const background: ConsoleReadout =
+		frameFullScale(frame) === undefined
+			? { quantity: 'background', label: 'Bkg, %', value: (metrics) => metrics.background * 100, digits: 2, unit: ' %', relative: true }
+			: { quantity: 'background', label: 'Bkg, ADU', value: (metrics, facts) => scaled(metrics.background, frameFullScale(facts)), digits: 0, unit: ' ADU', relative: true }
+
+	return [hfd, { quantity: 'stars', label: 'Stars', value: (metrics) => metricValue(metrics, 'stars'), digits: 0, unit: '', relative: true }, { quantity: 'eccentricity', label: 'Eccentricity', value: (metrics) => metricValue(metrics, 'eccentricity'), digits: 2, unit: '', relative: false }, background]
+}
+
+// Returns a value times a factor; undefined when either is.
+function scaled(value: number | undefined, factor: number | undefined) {
+	return value === undefined || factor === undefined ? undefined : value * factor
+}
 
 // Most frames the strip shows, newest first: a row of them, never the whole night.
 const STRIP_FRAMES = 24
@@ -131,7 +154,7 @@ export function FrameStrip({ frames, zone }: { readonly frames: readonly Capture
 			{frames.slice(0, STRIP_FRAMES).map((frame, index) => (
 				<li
 					key={frame.frameId}
-					title={`Frame #${frame.generation} · ${formatClockTime(frame.time, zone)}${frame.metrics?.hfd === undefined ? '' : ` · HFD ${formatFixed(frame.metrics.hfd, 2)} px`}${frame.metrics ? ` · ${frame.metrics.stars} stars` : ''}`}
+					title={`Frame #${frame.generation} · ${formatClockTime(frame.time, zone)}${frame.metrics?.hfd === undefined ? '' : ` · HFD ${frameReadings(frame.metrics, frame)[0].text}`}${frame.metrics ? ` · ${frame.metrics.stars} stars` : ''}`}
 					className={`flex w-20 flex-none flex-col gap-0.5 rounded-sm bg-base-000 p-1 ${index === 0 ? 'outline-1 -outline-offset-1 outline-ink-300' : ''}`}
 				>
 					{frame.thumbnail ? <img src={captureFrameThumbnailUrl(frame.frameId)} alt="" loading="lazy" decoding="async" draggable={false} className="night-image h-12 w-full rounded-sm object-cover" /> : <span className="h-12 w-full rounded-sm bg-base-200" />}
@@ -148,7 +171,9 @@ export function FrameStrip({ frames, zone }: { readonly frames: readonly Capture
 // Readouts of the latest frame, each against the median of the measured frames of the night once it has enough of them:
 // the heading names the frame and the baseline once, so each reading only carries its signed deviation.
 export function LastFrameReadouts({ frame, data, zone, baseline }: { readonly frame?: CaptureFrameSummary; readonly data: ConsoleData; readonly zone: string; readonly baseline: string }) {
-	const { lastMetrics, samples } = data
+	const { lastMetrics, samples, frames } = data
+	// Frames of the night whose facts give each measurement its units: its own, else one of its capture session.
+	const factsOf = measuredFrameLookup(frames)
 	const about = frame ? `#${frame.generation} · ${formatClockTime(frame.time, zone)} · ${frame.acquisition?.filter ?? 'No filter'}${frame.acquisition?.exposure === undefined ? '' : ` · ${formatExposureTime(frame.acquisition.exposure)}`}` : undefined
 
 	return (
@@ -160,15 +185,12 @@ export function LastFrameReadouts({ frame, data, zone, baseline }: { readonly fr
 			{lastMetrics ? (
 				<>
 					<ReadoutGrid columns={4} size="small">
-						{READOUTS.map(({ quantity, label, digits, scale, unit, relative }) => {
-							const value = metricValue(lastMetrics, quantity)
-							const values = samples.flatMap((each) => {
-								const other = metricValue(each.metrics, quantity)
-								return other === undefined ? [] : [other * scale]
-							})
+						{consoleReadouts(frame).map(({ quantity, label, value: valueOf, digits, unit, relative }) => {
+							const value = valueOf(lastMetrics, frame)
+							const values = samples.flatMap((each) => valueOf(each.metrics, factsOf(each.frameId, each.sessionId)) ?? [])
 							return (
-								<Readout key={quantity} label={label} caption={deviationCaption(deviationFromMedian(value === undefined ? undefined : value * scale, values), { digits, unit, relative, bare: true })}>
-									{value === undefined ? MISSING : formatFixed(value * scale, digits)}
+								<Readout key={quantity} label={label} caption={deviationCaption(deviationFromMedian(value, values), { digits, unit, relative, bare: true })}>
+									{value === undefined ? MISSING : digits === 0 ? formatCount(Math.round(value)) : formatFixed(value, digits)}
 								</Readout>
 							)
 						})}

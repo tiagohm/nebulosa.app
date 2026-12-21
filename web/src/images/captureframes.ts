@@ -296,6 +296,29 @@ export function connectionLabel(connectionId: string, servers: readonly Connecti
 	return server.type === 'SIMULATOR' ? 'Simulator' : `${server.host}:${server.port}`
 }
 
+// Returns whether the Image Inspector names the connection of a frame: when more than one connection is open, or the
+// frame's is not the one open, so a single connection is never repeated on every frame.
+export function namesFrameConnection(connectionId: string, servers: readonly Pick<ConnectionStatus, 'id'>[]): boolean {
+	return servers.length > 1 || !servers.some((server) => server.id === connectionId)
+}
+
+// File of a frame as the Image Inspector says it in one row: the text, and whether it reports a failure.
+export interface FrameFileText {
+	readonly text: string
+	readonly failed: boolean
+}
+
+// Returns the file of a frame in one row: why it cannot be opened, else the state of the write of its file with the file
+// name ("Saved · M31_0001.fits"), else that it is only in memory as a preview.
+export function frameFileText(frame: Pick<CaptureFrameSummary, 'availability' | 'reason' | 'file' | 'fileName'>): FrameFileText {
+	const unavailable = frame.availability === 'unavailable' ? frameUnavailableReason(frame) : undefined
+	if (unavailable) return { text: unavailable, failed: true }
+	if (frame.file === 'failed') return { text: 'Save failed · in memory', failed: true }
+	if (frame.file === undefined) return { text: 'In memory (preview)', failed: false }
+	const state = frame.file === 'saving' ? 'Saving' : 'Saved'
+	return { text: frame.fileName ? `${state} · ${frame.fileName}` : state, failed: false }
+}
+
 // Returns why a frame cannot be opened, for people; undefined when it can.
 export function frameUnavailableReason(frame: Pick<CaptureFrameSummary, 'availability' | 'reason'>): string | undefined {
 	if (frame.availability === 'memory' || frame.availability === 'file') return undefined

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { CaptureFrameSummary } from 'api'
-import { captureFrameThumbnailUrl, DEVIATION_MIN_FRAMES, frameDeviation, knownCaptureFrame } from './captureframes'
+import { captureFrameThumbnailUrl, DEVIATION_MIN_FRAMES, frameDeviation, frameFileText, knownCaptureFrame, namesFrameConnection } from './captureframes'
 
 // A saved light frame of a session, measured with a half-flux diameter when one is given.
 function frame(generation: number, hfd?: number, sessionId = 'session'): CaptureFrameSummary {
@@ -42,6 +42,23 @@ test('a frame the tab fetched is found as the latest frame of its camera or amon
 	expect(knownCaptureFrame(state, 'camera', 'session:1')?.generation).toBe(1)
 	expect(knownCaptureFrame(state, 'camera', 'session:9')).toBeUndefined()
 	expect(knownCaptureFrame(state, 'other', 'session:3')).toBeUndefined()
+})
+
+test('the file of a frame is one row: saved with its name, in memory as a preview, or why it cannot be opened', () => {
+	expect(frameFileText({ availability: 'file', file: 'saved', fileName: 'M31_0001.fits' })).toEqual({ text: 'Saved · M31_0001.fits', failed: false })
+	expect(frameFileText({ availability: 'memory', file: 'saved', fileName: 'M31_0001.fits' }).text).toBe('Saved · M31_0001.fits')
+	expect(frameFileText({ availability: 'saving', file: 'saving', fileName: 'M31_0002.fits' }).text).toBe('Saving · M31_0002.fits')
+	expect(frameFileText({ availability: 'memory' })).toEqual({ text: 'In memory (preview)', failed: false })
+	expect(frameFileText({ availability: 'unavailable', reason: 'fileMissing', file: 'saved', fileName: 'M31_0001.fits' })).toEqual({ text: 'Saved file missing', failed: true })
+	expect(frameFileText({ availability: 'unavailable', reason: 'expired' })).toEqual({ text: 'No longer in memory', failed: true })
+	expect(frameFileText({ availability: 'memory', file: 'failed' })).toEqual({ text: 'Save failed · in memory', failed: true })
+})
+
+test('the connection of a frame is named only when another one is open, or its own is not', () => {
+	expect(namesFrameConnection('a', [{ id: 'a' }])).toBeFalse()
+	expect(namesFrameConnection('a', [{ id: 'a' }, { id: 'b' }])).toBeTrue()
+	expect(namesFrameConnection('a', [{ id: 'b' }])).toBeTrue()
+	expect(namesFrameConnection('a', [])).toBeTrue()
 })
 
 test('the thumbnail of a frame is a route of the frame', () => {

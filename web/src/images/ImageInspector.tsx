@@ -12,14 +12,14 @@ import { CollapsibleSection } from '../shell/CollapsibleSection'
 import { EmptyState } from '../shell/WorkspaceLayout'
 import { DataRow } from '../ui/DataRow'
 import { Notice } from '../ui/Notice'
-import type { CameraFrameSelection } from './cameratabs'
-import { connectionLabel, frameUnavailableReason } from './captureframes'
+import { connectionLabel, frameFileText, namesFrameConnection } from './captureframes'
+import { frameReadings } from './framereadings'
 import { documentPath, imageUnavailableReason } from './images'
 import { ImageStatisticsSection } from './ImageStatisticsSection'
 import type { ImageToolPanelProps } from './tools'
 
 // Image Inspector, the default contextual tool of the viewer workspace. It leads with the properties, the camera, origin,
-// session, and storage of the frame a camera tab shows (with the focuser position of an Auto Focus frame when its session
+// session, and file of the frame a camera tab shows (with the focuser position of an Auto Focus frame when its session
 // recorded it), the provenance of a live stack snapshot, acquisition data, the parameters of the current rendering, the
 // histogram and statistics of its original samples (ImageStatisticsSection, measured only while expanded), and the header
 // of the active document. The display settings (DisplayToolbar) and Inspect Pixels are changed from the viewer toolbar.
@@ -80,7 +80,7 @@ export function ImageInspector({ document, view }: ImageToolPanelProps) {
 					<Notice>{imageUnavailableReason(document)}</Notice>
 				)}
 			</CollapsibleSection>
-			{document.camera?.shown && captured && <CapturedFrame frame={document.camera.shown.frame} selection={document.camera.selection.kind} />}
+			{document.camera?.shown && captured && <CapturedFrame frame={document.camera.shown.frame} />}
 			{info?.origin === 'derived' && <Derivation provenance={info.provenance} />}
 			{info && <Acquisition info={info} captured={captured} />}
 			{view?.rendering && <AppliedDisplay result={view.rendering.result} />}
@@ -101,17 +101,9 @@ function formatDate(date: string): string {
 	return date.slice(0, 19).replace('T', ' ')
 }
 
-// Labels of the states of the write of a frame's file.
-const FILE_STATE_LABELS: Readonly<Record<NonNullable<CaptureFrameSummary['file']>, string>> = { saving: 'Saving', saved: 'Saved', failed: 'Save failed' }
-
-// Labels of why a camera tab shows its frame.
-const SELECTION_LABELS: Readonly<Record<CameraFrameSelection['kind'], string>> = { latest: 'Latest frame', saved: 'Saved frame', inspect: 'Held for analysis', liveStack: 'Live stack' }
-
 interface CapturedFrameProps {
 	// Frame shown.
 	readonly frame: CaptureFrameSummary
-	// Why the camera tab shows it.
-	readonly selection: CameraFrameSelection['kind']
 }
 
 // Labels of the operations that take frames.
@@ -129,14 +121,17 @@ const ORIGIN_LABELS: Readonly<Record<CaptureFrameOrigin, string>> = {
 	guiding: 'Guiding',
 }
 
-// Camera, origin, session, object, measured metrics, and storage of the frame a camera tab shows, as the capture frame registry describes it,
-// and, for an Auto Focus frame, its measurement and the focuser position its session recorded, for a TPPA or iPolar
-// frame, the step of its session it was taken for, and for a DARV frame, the settings and outcome of its measurement.
-function CapturedFrame({ frame, selection }: CapturedFrameProps) {
+// Camera, origin, session, object, measured metrics, and file of the frame a camera tab shows, as the capture frame
+// registry describes it, its connection only when more than one is open (namesFrameConnection), and, for an Auto Focus
+// frame, its measurement and the focuser position its session recorded, for a TPPA or iPolar frame, the step of its
+// session it was taken for, and for a DARV frame, the settings and outcome of its measurement. How the tab shows the
+// frame is left to the viewer's own controls.
+function CapturedFrame({ frame }: CapturedFrameProps) {
 	const timeZone = useActiveTimeZone()
 	const connections = useSnapshot(connectionState)
 	const autoFocus = useSnapshot(autoFocusRuntime)
-	const unavailable = frameUnavailableReason(frame)
+	const file = frameFileText(frame)
+	const readings = frame.metrics && frameReadings(frame.metrics, frame)
 	const focus = frame.origin === 'autofocus' ? autoFocusFrameFocus(autoFocus.details[frame.sessionId], frame) : undefined
 	const tppa = useSnapshot(tppaRuntime)
 	const role = frame.origin === 'tppa' ? tppaFrameRole(tppa.details[frame.sessionId], frame) : undefined
@@ -155,7 +150,7 @@ function CapturedFrame({ frame, selection }: CapturedFrameProps) {
 		<>
 			<CollapsibleSection id="images.inspector.capture" title="Capture">
 				<DataRow label="Camera">{frame.cameraName}</DataRow>
-				<DataRow label="Connection">{connectionLabel(frame.connectionId, connections.servers, connections.connections)}</DataRow>
+				{namesFrameConnection(frame.connectionId, connections.servers) && <DataRow label="Connection">{connectionLabel(frame.connectionId, connections.servers, connections.connections)}</DataRow>}
 				<DataRow label="Origin">{ORIGIN_LABELS[frame.origin]}</DataRow>
 				{frame.origin === 'autofocus' && (
 					<>
@@ -209,27 +204,20 @@ function CapturedFrame({ frame, selection }: CapturedFrameProps) {
 				<DataRow label="Frame of session">#{frame.generation}</DataRow>
 				<DataRow label="Frame type">{frame.frameType}</DataRow>
 				{frame.acquisition?.object && <DataRow label="Object">{frame.acquisition.object}</DataRow>}
-				{frame.metrics && (
+				{frame.metrics && readings && (
 					<>
 						<DataRow label="Stars">{formatCount(frame.metrics.stars)}</DataRow>
-						<DataRow label="HFD">{frame.metrics.hfd === undefined ? MISSING : `${formatFixed(frame.metrics.hfd, 2)} px`}</DataRow>
-						<DataRow label="FWHM">{frame.metrics.fwhm === undefined ? MISSING : `${formatFixed(frame.metrics.fwhm, 2)} px`}</DataRow>
+						<DataRow label="HFD">{readings[0].text}</DataRow>
+						<DataRow label="FWHM">{readings[1].text}</DataRow>
 						<DataRow label="Eccentricity">{frame.metrics.eccentricity === undefined ? MISSING : formatFixed(frame.metrics.eccentricity, 2)}</DataRow>
 					</>
 				)}
 				<DataRow label="Captured">{formatZonedDateTime(frame.time, timeZone)}</DataRow>
-				<DataRow label="Shown as">{SELECTION_LABELS[selection]}</DataRow>
-			</CollapsibleSection>
-			<CollapsibleSection id="images.inspector.storage" title="Storage">
-				<DataRow label="State">{frame.file ? FILE_STATE_LABELS[frame.file] : 'Temporary (preview only)'}</DataRow>
-				{frame.fileName && (
-					<DataRow label="File">
-						<span title={frame.fileName} className="block truncate">
-							{frame.fileName}
-						</span>
-					</DataRow>
-				)}
-				<DataRow label="Availability">{unavailable ? <span className="text-danger">{unavailable}</span> : frame.availability === 'memory' ? 'In memory' : 'Saved file'}</DataRow>
+				<DataRow label="File">
+					<span title={file.text} className={file.failed ? 'block truncate text-danger' : 'block truncate'}>
+						{file.text}
+					</span>
+				</DataRow>
 			</CollapsibleSection>
 		</>
 	)

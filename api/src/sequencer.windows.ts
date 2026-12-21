@@ -1,5 +1,8 @@
-import { visibilityWindows } from 'nebulosa/src/astronomy/events/visibility'
+import type { PositionOverTime } from 'nebulosa/src/astronomy/coordinates/astrometry'
+import { type VisibilityConstraints, visibilityWindows } from 'nebulosa/src/astronomy/events/visibility'
 import { timeToUnixMillis } from 'nebulosa/src/astronomy/time/time'
+import { vecAngle } from 'nebulosa/src/math/linear-algebra/vec3'
+import type { Angle } from 'nebulosa/src/math/units/angle'
 import type { AstroWeatherNight } from './astroweather.night'
 import { fixedDirection, PlanningNight, type PlanningSite, SEARCH_STEP_DAYS } from './observingplanner.astronomy'
 import type { LocalTime, SequencerPlan, SequencerTarget, SequencerWaitUntil } from './sequencer.plan'
@@ -8,10 +11,10 @@ import { zoneOffset } from './sky/sun'
 import type { SpiceKernelSnapshot } from './spicekernels.runtime'
 
 // Windows of the targets of a plan on the night of a run: when each target clears its minimum altitude (with the local
-// horizon of the site when asked), the Sun is below its limit, and the local time lies between its not-before and
-// not-after times, through the visibility search of the toolkit the Observing Planner uses, with the same vocabulary and
-// geometric altitudes (refraction, about 0.5° at the horizon and under 0.05° above 45°, is ignored at the altitudes a
-// target is limited to). The night is the one containing the instant asked for, from the Sun's upper transit of its
+// horizon of the site when asked), the Sun is below its limit, the Moon is far enough when it is up, and the local time
+// lies between its not-before and not-after times, through the visibility search of the toolkit the Observing Planner
+// uses, with the same vocabulary, the same topocentric Moon, and geometric altitudes (refraction, about 0.5° at the
+// horizon and under 0.05° above 45°, is ignored at the altitudes a target is limited to). The night is the one containing the instant asked for, from the Sun's upper transit of its
 // evening to the next one, named by the local date of its evening, until its Sun has risen: from sunrise on, the night
 // of a run is the coming one, since the one ending has nothing left to image. A local time from noon on falls on that evening, an
 // earlier one on the next morning, in the zone of the site at that instant, so a change of the clocks during the night is
@@ -24,11 +27,21 @@ export interface SequencerInterval {
 	readonly end: number
 }
 
+// Stretch of a night the Moon alone rules a target out.
+export interface SequencerMoonStretch extends SequencerInterval {
+	// Smallest separation of the target from the Moon's center over the stretch, in radians, sampled at its ends and its
+	// middle.
+	readonly closest: Angle
+}
+
 // Window of a target on the night of a run.
 export interface SequencerTargetNight {
 	readonly targetId: string
 	// Every stretch of the night the target clears its limits, in order.
 	readonly intervals: readonly SequencerInterval[]
+	// Stretches of the night the target clears every other limit but the Moon is closer than its minimum separation, in
+	// order; empty without a Moon limit.
+	readonly moon: readonly SequencerMoonStretch[]
 	// First of them not ended at the instant asked for; absent when the target has none left that night.
 	readonly window?: SequencerInterval
 	// Seconds it still needs, and its plan asks in all, over its enabled blocks: the frames times their exposure and
@@ -92,15 +105,57 @@ function localBounds(notBefore: LocalTime | undefined, notAfter: LocalTime | und
 	return { start, end }
 }
 
-// Returns the stretches of a night a target clears its limits.
-function targetIntervals(night: PlanningNight, target: SequencerTarget): SequencerInterval[] {
-	const { minimumAltitude, horizon, maximumSunAltitude, notBefore, notAfter } = target.window
+// Returns the parts of intervals outside every stretch of removed, both in order and removed lying within intervals.
+function subtract(intervals: readonly SequencerInterval[], removed: readonly SequencerInterval[]): SequencerInterval[] {
+	return intervals.flatMap((interval) => {
+		const parts: SequencerInterval[] = []
+		let start = interval.start
+
+		for (const cut of removed) {
+			if (cut.end <= start || cut.start >= interval.end) continue
+			if (cut.start > start) parts.push({ start, end: cut.start })
+			start = Math.max(start, cut.end)
+		}
+
+		if (interval.end > start) parts.push({ start, end: interval.end })
+		return parts
+	})
+}
+
+// Returns the smallest separation of a direction from the Moon at the ends and the middle of a stretch, in radians.
+function closestMoon(night: PlanningNight, direction: PositionOverTime, { start, end }: SequencerInterval): Angle {
+	let closest = Math.PI
+
+	for (const time of [start, (start + end) / 2, end]) {
+		const t = night.time(time)
+		closest = Math.min(closest, vecAngle(direction(t), night.moonAt(t)))
+	}
+
+	return closest
+}
+
+// Returns the stretches of a night a target clears its limits, and those it clears every other limit but the Moon rules
+// it out, both within its local times.
+function targetIntervals(night: PlanningNight, target: SequencerTarget): { readonly intervals: SequencerInterval[]; readonly moon: SequencerMoonStretch[] } {
+	const { minimumAltitude, horizon, maximumSunAltitude, minimumMoonSeparation, notBefore, notAfter } = target.window
 	const middle = (night.night.sun.start + night.night.sun.end) / 2
 	const direction = fixedDirection(target.rightAscension, target.declination, 0, 0, middle)
-	const found = visibilityWindows(direction, night.location, night.start, night.end, { minimumAltitude, horizon: horizon ? night.horizon : undefined, maximumSunAltitude }, { sunAt: night.sunAt, step: SEARCH_STEP_DAYS })
-	const intervals = found.map((interval) => ({ start: timeToUnixMillis(interval.start), end: timeToUnixMillis(interval.end) }))
 	const bounds = localBounds(notBefore, notAfter, night.night.sun.localDate, night.site.timeZone)
-	return clip(intervals, bounds.start, bounds.end)
+	const search = (constraints: VisibilityConstraints) => {
+		const found = visibilityWindows(direction, night.location, night.start, night.end, constraints, { sunAt: night.sunAt, moonAt: night.moonAt, step: SEARCH_STEP_DAYS })
+		return clip(
+			found.map((interval) => ({ start: timeToUnixMillis(interval.start), end: timeToUnixMillis(interval.end) })),
+			bounds.start,
+			bounds.end,
+		)
+	}
+	const limits: VisibilityConstraints = { minimumAltitude, horizon: horizon ? night.horizon : undefined, maximumSunAltitude }
+	const free = search(limits)
+	if (minimumMoonSeparation === undefined) return { intervals: free, moon: [] }
+	// A Moon at or below the horizon is not counted, as the Observing Planner counts it.
+	const intervals = search({ ...limits, minimumMoonSeparation, moonSeparationHorizon: 0 })
+	const moon = subtract(free, intervals).map(({ start, end }) => ({ start, end, closest: closestMoon(night, direction, { start, end }) }))
+	return { intervals, moon }
 }
 
 // Returns the instant a run waits for before it opens the observatory, at or after `at`, or undefined when it waits for
@@ -151,7 +206,7 @@ export function sequencerNightWindows(plan: Pick<SequencerPlan, 'targets' | 'sta
 	// End of the target imaged before, from which the next one may begin.
 	let cursor = startAt ?? at
 	const targets = plan.targets.map((target) => {
-		const intervals = targetIntervals(night, target)
+		const { intervals, moon } = targetIntervals(night, target)
 		const window = intervals.find((interval) => interval.end > at)
 		const needed = targetSeconds(target, acquired)
 		const planned = targetSeconds(target)
@@ -165,7 +220,7 @@ export function sequencerNightWindows(plan: Pick<SequencerPlan, 'targets' | 'sta
 			}
 		}
 
-		return { targetId: target.id, intervals, ...(window && { window }), needed, planned, ...(scheduled && { scheduled }) }
+		return { targetId: target.id, intervals, moon, ...(window && { window }), needed, planned, ...(scheduled && { scheduled }) }
 	})
 	const { sun, display } = night.night
 	return {

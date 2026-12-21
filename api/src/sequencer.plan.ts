@@ -18,7 +18,7 @@ import type { TargetCenteringRequest } from './targetcentering'
 // exposures seconds, local times 'HH:mm'.
 
 // Version of the plan schema; an export of another version is refused, never migrated.
-export const SEQUENCER_PLAN_SCHEMA_VERSION = 2
+export const SEQUENCER_PLAN_SCHEMA_VERSION = 3
 
 // Name of the export format of a plan file.
 export const SEQUENCER_PLAN_FORMAT = 'nebulosa.sequencer-plan'
@@ -127,6 +127,9 @@ export interface SequencerTargetWindow {
 	readonly horizon: boolean
 	// Maximum geometric altitude of the Sun's center, in radians; absent applies none.
 	readonly maximumSunAltitude?: Angle
+	// Minimum topocentric separation from the Moon's center, in radians, (0, π]; a Moon below the horizon does not count, as
+	// in the Observing Planner, and its phase is not weighed. Absent applies none.
+	readonly minimumMoonSeparation?: Angle
 	// Local time before which it is not imaged.
 	readonly notBefore?: LocalTime
 	// Local time after which it is not imaged.

@@ -132,3 +132,45 @@ test('a target counts its arrival steps once it has frames left, and nothing onc
 	const done = Object.fromEntries(target.blocks.map((block) => [block.id, block.count]))
 	expect(targetSeconds(target, done)).toBe(0)
 })
+
+// 21:00 in São Paulo on the evenings of a new Moon (2026-12-09), a first quarter (2026-12-16), and a full Moon (2026-12-24).
+const NEW_MOON_EVENING = Date.UTC(2026, 11, 10, 0, 0)
+const FIRST_QUARTER_EVENING = Date.UTC(2026, 11, 17, 0, 0)
+const FULL_MOON_EVENING = Date.UTC(2026, 11, 25, 0, 0)
+
+test('a Moon limit shortens the window while the Moon is up and near, and the stretch it rules out says how near', () => {
+	const free = sampleTarget({ id: 'free' })
+	// The first-quarter Moon, near RA 23.3 h, is about 95° from M 42 and sets near midnight.
+	const limited = sampleTarget({ id: 'limited', window: { ...free.window, minimumMoonSeparation: deg(100) } })
+	const [open, shut] = sequencerNightWindows(samplePlan({ targets: [free, limited] }), SAO_PAULO, FIRST_QUARTER_EVENING, night(SAO_PAULO)).targets
+
+	expect(open.moon).toEqual([])
+	expect(shut.window!.end).toBe(open.window!.end)
+	expect(shut.window!.start).toBeGreaterThan(open.window!.start + 3_600_000)
+	expect(shut.moon).toHaveLength(1)
+	expect(shut.moon[0].start).toBe(open.window!.start)
+	expect(shut.moon[0].end).toBe(shut.window!.start)
+	expect(shut.moon[0].closest).toBeGreaterThan(deg(85))
+	expect(shut.moon[0].closest).toBeLessThan(deg(100))
+})
+
+test('a Moon below the horizon never rules a target out', () => {
+	const free = sampleTarget({ id: 'free' })
+	// Even 179° away, the new Moon, below the horizon all through the darkness, leaves the window whole.
+	const limited = sampleTarget({ id: 'limited', window: { ...free.window, minimumMoonSeparation: deg(179) } })
+	const [open, shut] = sequencerNightWindows(samplePlan({ targets: [free, limited] }), SAO_PAULO, NEW_MOON_EVENING, night(SAO_PAULO)).targets
+
+	expect(shut.intervals).toEqual(open.intervals)
+	expect(shut.moon).toEqual([])
+})
+
+test('a full Moon near a target all night leaves it no window, and the whole of its night is ruled out by the Moon', () => {
+	const free = sampleTarget({ id: 'free' })
+	// The full Moon, near RA 7.2 h and Dec +26°, stays within about 40° of M 42 all night.
+	const limited = sampleTarget({ id: 'limited', window: { ...free.window, minimumMoonSeparation: deg(60) } })
+	const [open, shut] = sequencerNightWindows(samplePlan({ targets: [free, limited] }), SAO_PAULO, FULL_MOON_EVENING, night(SAO_PAULO)).targets
+
+	expect(shut.intervals).toEqual([])
+	expect(shut.window).toBeUndefined()
+	expect(shut.moon.map(({ start, end }): { start: number; end: number } => ({ start, end }))).toEqual([...open.intervals])
+})

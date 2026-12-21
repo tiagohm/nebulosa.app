@@ -22,7 +22,15 @@ function input(plan: SequencerPlan, patch: Partial<SequencerValidationInput> = {
 		now: 0,
 		solverUsable: true,
 		temperatureSource: true,
-		windows: { night: '2026-12-12', start: 0, end: 86_400_000, display: { start: 0, end: 86_400_000 }, darkness: [], overhead: 30, targets: plan.targets.map((target) => ({ targetId: target.id, intervals: [], window: { start: 0, end: 36_000_000 }, needed: 0, planned: 0, scheduled: { start: 0, end: 1 } })) },
+		windows: {
+			night: '2026-12-12',
+			start: 0,
+			end: 86_400_000,
+			display: { start: 0, end: 86_400_000 },
+			darkness: [],
+			overhead: 30,
+			targets: plan.targets.map((target) => ({ targetId: target.id, intervals: [], moon: [], window: { start: 0, end: 36_000_000 }, needed: 0, planned: 0, scheduled: { start: 0, end: 1 } })),
+		},
 		acquired: {},
 		outsideLimits: new Set(),
 		planRunning: false,
@@ -118,10 +126,10 @@ test('every warning allows the start', () => {
 				overhead: 30,
 				end: 1,
 				targets: [
-					{ targetId: 'none', intervals: [], needed: 0, planned: 0 },
-					{ targetId: 'short', intervals: [], window: { start: 0, end: 300_000 }, needed: 100, planned: 100, scheduled: { start: 0, end: 100_000 } },
-					{ targetId: 'long', intervals: [], window: { start: 0, end: 3_000_000 }, needed: 10_000, planned: 10_000, scheduled: { start: 0, end: 3_000_000 } },
-					{ targetId: 'rgb', intervals: [], window: { start: 0, end: 36_000_000 }, needed: 100, planned: 100, scheduled: { start: 0, end: 100_000 } },
+					{ targetId: 'none', intervals: [], moon: [], needed: 0, planned: 0 },
+					{ targetId: 'short', intervals: [], moon: [], window: { start: 0, end: 300_000 }, needed: 100, planned: 100, scheduled: { start: 0, end: 100_000 } },
+					{ targetId: 'long', intervals: [], moon: [], window: { start: 0, end: 3_000_000 }, needed: 10_000, planned: 10_000, scheduled: { start: 0, end: 3_000_000 } },
+					{ targetId: 'rgb', intervals: [], moon: [], window: { start: 0, end: 36_000_000 }, needed: 100, planned: 100, scheduled: { start: 0, end: 100_000 } },
 				],
 			},
 			outsideLimits: new Set(['rgb']),
@@ -140,7 +148,7 @@ test('a device the plan needs that is there but not connected refuses the start,
 test('a target the ones before it keep out of its window warns, and a parked mount the start does not unpark refuses', () => {
 	const plan = samplePlan({ start: { ...samplePlan().start, unpark: false } })
 	const target = plan.targets[0]
-	const windows = { ...input(plan).windows, targets: [{ targetId: target.id, intervals: [], window: { start: 0, end: 36_000_000 }, needed: 600, planned: 600 }] }
+	const windows = { ...input(plan).windows, targets: [{ targetId: target.id, intervals: [], moon: [], window: { start: 0, end: 36_000_000 }, needed: 600, planned: 600 }] }
 	const report = validateStart(input(plan, { windows, mount: { sameSite: true, gem: true, monitorEnabled: true, parked: true } }))
 	expect(codes(report).warnings).toContain('notReached')
 	expect(codes(report).errors).toContain('mountParked')
@@ -183,4 +191,11 @@ test('a start step the end does not undo, and flats without the settings of a fi
 	expect(codes(validateStart(input(paired))).warnings).not.toEqual(expect.arrayContaining(['roofLeftOpen']))
 	const flats = { ...paired, end: { ...paired.end, matchedFlats: true }, settings: { ...paired.settings, flats: { ...paired.settings.flats, filters: [{ ...({} as Omit<SequencerFlatsFilter, 'filter'>), filter: 'Slot 9' }] } } }
 	expect(codes(validateStart(input(flats))).warnings).toContain('flatsFilterMissing')
+})
+
+test('a target the Moon rules out all night warns with the reason and a remedy', () => {
+	const plan = samplePlan()
+	const target = plan.targets[0]
+	const windows = { ...input(plan).windows, targets: [{ targetId: target.id, intervals: [], moon: [{ start: 0, end: 36_000_000, closest: 0.5 }], needed: 600, planned: 600 }] }
+	expect(validateStart(input(plan, { windows })).warnings).toContainEqual({ code: 'noWindow', message: 'M 42 has no window tonight: the Moon is too close all night', remedy: 'Lower its Moon limit, or image it another night', targetId: target.id })
 })

@@ -3,6 +3,7 @@ import { nanoid } from 'nanoid'
 import { DEG2RAD, PIOVERTWO, TAU } from 'nebulosa/src/core/constants'
 import { parseAngle } from 'nebulosa/src/math/units/angle'
 import { formatTemperature } from '../format'
+import type { SequencerTargetIntent } from './handoff'
 
 // Editing of a plan of the Sequencer in the tab: new plans, targets, and blocks with fresh ids, their duplicates, their
 // order, the exposure time a target asks of its window, the words of what a run does at its start and its end, and
@@ -14,7 +15,7 @@ import { formatTemperature } from '../format'
 export const SEQUENCER_PLAN_FORMAT = 'nebulosa.sequencer-plan'
 
 // Version of the plan schema this tab writes, the one the server reads.
-export const SEQUENCER_PLAN_SCHEMA_VERSION = 2
+export const SEQUENCER_PLAN_SCHEMA_VERSION = 3
 
 // Camera settings a new block takes: the gain and offset (camera units, >= 0) and the readout mode, absent for the
 // camera's default.
@@ -62,6 +63,19 @@ export function targetFromCampaign(campaign: Pick<CampaignEntry, 'name' | 'right
 		return { ...newBlock(goal.filter, camera), exposure: seconds, count }
 	})
 	return { ...target, ...(campaign.orientation && { orientation: campaign.orientation }), ...(blocks.length > 0 && { blocks }) }
+}
+
+// Returns the target of a handoff from another tool: a new target (newTarget) at its position, through filter when given,
+// with the camera settings given, oriented at its position angle, θ + π framing the same field, and with its Moon limit
+// when it has them.
+export function targetFromIntent(intent: Pick<SequencerTargetIntent, 'name' | 'rightAscension' | 'declination' | 'positionAngle' | 'minimumMoonSeparation'>, filter?: string, camera: BlockCamera = NO_BLOCK_CAMERA): SequencerTarget {
+	const { name, rightAscension, declination, positionAngle, minimumMoonSeparation } = intent
+	const target = newTarget(name, rightAscension, declination, filter, camera)
+	return {
+		...target,
+		...(positionAngle !== undefined && { orientation: { positionAngle, flipEquivalent: true } }),
+		...(minimumMoonSeparation !== undefined && { window: { ...target.window, minimumMoonSeparation } }),
+	}
 }
 
 // Altitude of the Sun a new plan waits to be below before its start opens or unparks anything, in radians: -12°, nautical

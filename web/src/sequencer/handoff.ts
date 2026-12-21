@@ -2,7 +2,7 @@ import { proxy } from 'valtio'
 import { navigate, type RouteState, routeState } from '../shell/route'
 
 // Handoff of a target to the plan the Sequencer shows, from another tool such as the Observing Planner or Framing: the
-// target's name and J2000 position, applied once by the plan editor (a sequence number tells two handoffs apart), which
+// target's name and J2000 position, with the Moon limit of the tool it comes from when it has one, applied once by the plan editor (a sequence number tells two handoffs apart), which
 // appends it to the plan open and not running, or asks to open one first and keeps it until then. The target is added as
 // a typed one would be, through the editor, and the plan is validated as for any target.
 
@@ -19,6 +19,8 @@ export interface SequencerTargetIntent {
 	readonly declination: number
 	// Position angle of the image top, radians, north through east; absent for none.
 	readonly positionAngle?: number
+	// Minimum separation from the Moon of its window, radians, such as the Observing Planner's for its mode; absent for none.
+	readonly minimumMoonSeparation?: number
 	readonly source: SequencerTargetSource
 }
 

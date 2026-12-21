@@ -27,6 +27,7 @@ import {
 	updateTarget,
 	windowKey,
 	targetFromCampaign,
+	targetFromIntent,
 } from './plan'
 
 const SETTINGS = {} as SequencerSettings
@@ -71,7 +72,7 @@ test('a duplicated plan is another document under a new id, and an export carrie
 	const copy = duplicatePlan(plan, 'Copy')
 	expect(copy.id).not.toBe(plan.id)
 	expect(copy).toMatchObject({ name: 'Copy', targets: [{ id: plan.targets[0].id }] })
-	expect(exportPlanFile(plan)).toEqual({ format: 'nebulosa.sequencer-plan', schemaVersion: 2, plan })
+	expect(exportPlanFile(plan)).toEqual({ format: 'nebulosa.sequencer-plan', schemaVersion: 3, plan })
 })
 
 test('what a target still wants counts its enabled blocks only', () => {
@@ -164,4 +165,15 @@ test('a target from a campaign asks each goal what it still lacks, in frames of 
 	// A goal already met still gets one frame, and a campaign without goals one block of a new target.
 	expect(targetFromCampaign({ ...campaign, goals: [{ filter: 'Ha', hours: 0.1 }] }, 300).blocks[0].count).toBe(1)
 	expect(targetFromCampaign({ ...campaign, goals: [] }, 120).blocks).toHaveLength(1)
+})
+
+test('a handed target keeps its orientation and the Moon limit of the tool it comes from, and has none without them', () => {
+	const target = targetFromIntent({ name: 'M 31', rightAscension: 0.19, declination: 0.72, positionAngle: 0.5, minimumMoonSeparation: 0.7 }, 'L', { gain: 100, offset: 10 })
+	expect(target).toMatchObject({ name: 'M 31', rightAscension: 0.19, declination: 0.72, orientation: { positionAngle: 0.5, flipEquivalent: true } })
+	expect(target.window).toMatchObject({ minimumAltitude: newTarget().window.minimumAltitude, horizon: true, minimumMoonSeparation: 0.7 })
+	expect(target.blocks[0]).toMatchObject({ filter: 'L', gain: 100, offset: 10 })
+
+	const bare = targetFromIntent({ name: 'M 42', rightAscension: 1.46, declination: -0.09 })
+	expect(bare.orientation).toBeUndefined()
+	expect(bare.window.minimumMoonSeparation).toBeUndefined()
 })

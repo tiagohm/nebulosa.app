@@ -487,7 +487,7 @@ export type {
 	SequencerWindowsRequest,
 } from './sequencer'
 export type { SequencerAcknowledgement, SequencerIssue, SequencerIssueCode, SequencerRelations, SequencerStartRequest, SequencerValidationReport } from './sequencer.validation'
-export type { SequencerInterval, SequencerNightWindows, SequencerTargetNight } from './sequencer.windows'
+export type { SequencerInterval, SequencerMoonStretch, SequencerNightWindows, SequencerTargetNight } from './sequencer.windows'
 export type { SequencerLogEntry, SequencerNoticeKind, SequencerRunEvent, SequencerRunLife, SequencerRunSnapshot } from './sequencer.runner'
 export type { SequencerActionKind, SequencerForecast, SequencerForecastEvent, SequencerForecastTrigger, SequencerGuidingFacts, SequencerTimedAutoFocus } from './sequencer.policy'
 export type {

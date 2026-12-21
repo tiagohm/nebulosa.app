@@ -378,7 +378,8 @@ function AddButton({ target, onAdd, className }: { readonly target: NamedTarget;
 	)
 }
 
-// Button handing a target to the plan the Sequencer shows, with its J2000 position; a target that moves, a solar-system
+// Button handing a target to the plan the Sequencer shows, with its J2000 position and the Moon limit of the tool's
+// constraints; a target that moves, a solar-system
 // body or a minor body, is refused, since the targets of the Sequencer are fixed coordinates.
 function SequencerButton({ target }: { readonly target: NamedTarget }) {
 	const [error, setError] = useState<string>()
@@ -391,7 +392,8 @@ function SequencerButton({ target }: { readonly target: NamedTarget }) {
 
 		try {
 			const { position } = await fetchSkyPosition(target.target, Date.now(), undefined, 'fast')
-			sendToSequencer({ name: target.name, rightAscension: position.rightAscensionJ2000, declination: position.declinationJ2000, source: 'observing-planner' })
+			const minimumMoonSeparation = observingPlannerState.constraints?.minimumMoonSeparation
+			sendToSequencer({ name: target.name, rightAscension: position.rightAscensionJ2000, declination: position.declinationJ2000, ...(minimumMoonSeparation !== undefined && { minimumMoonSeparation }), source: 'observing-planner' })
 		} catch (failure) {
 			setError(failure instanceof Error ? failure.message : String(failure))
 		}

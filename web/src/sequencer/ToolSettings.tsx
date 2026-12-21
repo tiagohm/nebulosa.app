@@ -3,6 +3,7 @@ import { cn } from 'cn'
 import { DEG2RAD, RAD2DEG } from 'nebulosa/src/core/constants'
 import { type ReactNode, type Ref, useEffect, useState } from 'react'
 import { FITTING_MODE_LABELS, FITTING_MODES } from '../camera/autofocus'
+import { flatTargetAdu, flatTargetPercent, flatTargetSuffix } from '../camera/flatwizard'
 import { formatTemperature } from '../format'
 import { AdvancedControls, StrategyControls } from '../platesolving/PlateSolveControls'
 import { DEFAULT_FLAT_WIZARD_EFFECTIVE_CLIP, DEFAULT_FLAT_WIZARD_FILTER, DEFAULT_GUIDING_SETTINGS, DEFAULT_GUIDING_WATCHDOG, FLAT_WIZARD_MAXIMUM_FILTERS } from '../profile/schema'
@@ -625,8 +626,8 @@ function FlatFilterFields({ filter, filters, onChange, onRemove }: FlatFilterFie
 						/>
 					</>
 				)}
-				<NumberInput label="Target min" suffix="ADU" value={filter.targetRange[0]} min={0} max={filter.targetRange[1]} step={100} onChange={(minimum) => onChange({ targetRange: [minimum, filter.targetRange[1]] })} />
-				<NumberInput label="Target max" suffix="ADU" value={filter.targetRange[1]} min={filter.targetRange[0]} max={1000000} step={100} onChange={(maximum) => onChange({ targetRange: [filter.targetRange[0], maximum] })} />
+				<NumberInput label="Target min" suffix={flatTargetSuffix(filter.targetRange[0])} value={flatTargetPercent(filter.targetRange[0])} min={0} max={Math.floor(flatTargetPercent(filter.targetRange[1]))} onChange={(minimum) => onChange({ targetRange: [flatTargetAdu(minimum), filter.targetRange[1]] })} />
+				<NumberInput label="Target max" suffix={flatTargetSuffix(filter.targetRange[1])} value={flatTargetPercent(filter.targetRange[1])} min={Math.ceil(flatTargetPercent(filter.targetRange[0]))} max={100} onChange={(maximum) => onChange({ targetRange: [filter.targetRange[0], flatTargetAdu(maximum)] })} />
 				<NumberField label={search === 'brightness' ? 'First brightness' : 'Panel brightness'} fallback={0} value={filter.brightness} min={0} max={1000000} onChange={(brightness) => onChange({ brightness })} />
 			</div>
 			<div>

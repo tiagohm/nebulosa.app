@@ -102,11 +102,24 @@ export interface ListedFrames {
 	readonly frames: Readonly<Record<string, readonly unknown[]>>
 }
 
-// Returns the frame of a camera (by its key) the tab has fetched: its latest frame, else one of its saved frames; undefined
-// when the tab holds neither, such as an older frame no page fetched yet.
-export function knownCaptureFrame(state: { readonly latest: Readonly<Record<string, CaptureFrameSummary>>; readonly frames: Readonly<Record<string, readonly CaptureFrameSummary[]>> }, key: string, frameId: string): CaptureFrameSummary | undefined {
-	const latest = state.latest[key]
-	return latest?.frameId === frameId ? latest : state.frames[key]?.find((frame) => frame.frameId === frameId)
+// Finds the frame whose facts (optics, binning, BITPIX) read a measurement, by the frame and the capture session it is of.
+export type MeasuredFrameLookup = (frameId: string, sessionId: string) => CaptureFrameSummary | undefined
+
+// Returns how the facts of a measurement are found among the frames a tab holds, absent entries skipped: its own frame,
+// else the first frame given of the same capture session, whose request fixes the optics, binning, and sample format of
+// every frame it takes, so a measurement whose frame a newer preview replaced, or that no page fetched, still reads in
+// arcseconds; undefined when the tab holds neither, so a reading is never scaled by another session's optics.
+export function measuredFrameLookup(frames: Iterable<CaptureFrameSummary | undefined>): MeasuredFrameLookup {
+	const byFrame = new Map<string, CaptureFrameSummary>()
+	const bySession = new Map<string, CaptureFrameSummary>()
+
+	for (const frame of frames) {
+		if (!frame) continue
+		byFrame.set(frame.frameId, frame)
+		if (!bySession.has(frame.sessionId)) bySession.set(frame.sessionId, frame)
+	}
+
+	return (frameId, sessionId) => byFrame.get(frameId) ?? bySession.get(sessionId)
 }
 
 // Returns how many frames the strip of a camera (by its key) lists once every page is fetched: its saved frames, and its

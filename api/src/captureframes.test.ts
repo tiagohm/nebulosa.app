@@ -312,13 +312,17 @@ describe('frames', () => {
 		expect(third.binning).toBeUndefined()
 	})
 
-	test('a previewed-only frame publishes the optics its preview named, its pixel size completed from the equipment', async () => {
+	test('a previewed-only frame publishes the optics and binning its preview named, its pixel size completed from the equipment', async () => {
 		const equipment: EquipmentResolver = { ...NO_EQUIPMENT, resolvedEquipment: () => 'main', equipmentSensor: () => ({ width: 8, height: 4, pixelSize: 3.76 }) }
 		const { registry, images } = setup({ equipment })
 		const info = await images.openCapture(fits(), 'Camera #1', { connectionId: 'connection', deviceId: 'camera', frameId: 'session:1', time: 1 })
-		registry.previewed(info, { imageId: info.id, sessionId: 'session', connectionId: 'connection', deviceId: 'camera', generation: 1, time: 1, frameType: 'LIGHT', width: 8, height: 4, channels: 1, acquisition: { binning: { x: 2, y: 2 } }, optics: { focalLength: 400 } }, 'Camera')
+		registry.previewed(info, { imageId: info.id, sessionId: 'session', connectionId: 'connection', deviceId: 'camera', generation: 1, time: 1, frameType: 'LIGHT', width: 8, height: 4, channels: 1, acquisition: {}, optics: { focalLength: 400 }, binning: { x: 2, y: 2 } }, 'Camera')
 
 		expect((await registry.recent('connection', 'camera')).latest).toMatchObject({ optics: { focalLength: 400, pixelSize: { x: 3.76, y: 3.76 } }, binning: { x: 2, y: 2 } })
+		// A frame of another operation names no binning of its own and keeps the one its header names.
+		const other = await images.openCapture(fits(), 'Camera #2', { connectionId: 'connection', deviceId: 'camera', frameId: 'focus:1', time: 2 })
+		registry.previewed(other, { imageId: other.id, sessionId: 'focus', connectionId: 'connection', deviceId: 'camera', generation: 1, time: 2, frameType: 'LIGHT', width: 8, height: 4, channels: 1, acquisition: { binning: { x: 3, y: 3 } } }, 'Camera', 'autofocus')
+		expect((await registry.recent('connection', 'camera')).latest).toMatchObject({ frameId: 'focus:1', binning: { x: 3, y: 3 } })
 	})
 
 	test('a latest frame being saved joins the saved frames once written, even after a newer frame', async () => {

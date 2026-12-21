@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { CaptureFrameSummary } from 'api'
-import { captureFrameThumbnailUrl, DEVIATION_MIN_FRAMES, frameDeviation, frameFileText, knownCaptureFrame, namesFrameConnection } from './captureframes'
+import { captureFrameThumbnailUrl, DEVIATION_MIN_FRAMES, frameDeviation, frameFileText, measuredFrameLookup, namesFrameConnection } from './captureframes'
 
 // A saved light frame of a session, measured with a half-flux diameter when one is given.
 function frame(generation: number, hfd?: number, sessionId = 'session'): CaptureFrameSummary {
@@ -36,12 +36,13 @@ test('the deviation of a frame is taken over the measured frames of its session,
 	expect(frameDeviation([...frames, frame(8, 3)], frames[4])).toMatchObject({ median: 2.05, count: 6 })
 })
 
-test('a frame the tab fetched is found as the latest frame of its camera or among its saved frames', () => {
-	const state = { latest: { camera: frame(3) }, frames: { camera: [frame(2), frame(1)] } }
-	expect(knownCaptureFrame(state, 'camera', 'session:3')?.generation).toBe(3)
-	expect(knownCaptureFrame(state, 'camera', 'session:1')?.generation).toBe(1)
-	expect(knownCaptureFrame(state, 'camera', 'session:9')).toBeUndefined()
-	expect(knownCaptureFrame(state, 'other', 'session:3')).toBeUndefined()
+test('a measurement reads with its own frame, else with a frame of its capture session, never of another session', () => {
+	const lookup = measuredFrameLookup([undefined, frame(3), frame(2), frame(1), frame(1, undefined, 'other')])
+	expect(lookup('session:1', 'session')?.generation).toBe(1)
+	// A frame a newer preview replaced, or that no page fetched, reads with its session's newest frame.
+	expect(lookup('session:9', 'session')?.generation).toBe(3)
+	expect(lookup('other:1', 'other')?.sessionId).toBe('other')
+	expect(lookup('third:1', 'third')).toBeUndefined()
 })
 
 test('the file of a frame is one row: saved with its name, in memory as a preview, or why it cannot be opened', () => {

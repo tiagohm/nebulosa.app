@@ -11,7 +11,7 @@ import { TemperatureFitChart } from '../camera/TemperatureFitChart'
 import { useWatchedDevices } from '../equipment/useEquipment'
 import { formatClockTime, formatCount, formatExposureTime, formatFixed, formatSigned, MISSING } from '../format'
 import { aborted } from '../http'
-import { captureFramesState, captureFrameThumbnailUrl, frameSourceKey, loadRecentFrames } from '../images/captureframes'
+import { captureFramesState, captureFrameThumbnailUrl, frameSourceKey, loadRecentFrames, measuredFrameLookup } from '../images/captureframes'
 import { type FrameFacts, frameFullScale, frameReadings, frameScale } from '../images/framereadings'
 import { openCameraTool } from '../images/opencameratool'
 import { type ConsoleQuantity, metricValue, runLights, runSamples } from '../sequencer/console'
@@ -66,8 +66,10 @@ interface ConsoleReadout {
 }
 
 // Returns the readouts of the latest frame in the units its facts allow: the HFD in arcseconds once its optics are known,
-// else in pixels, and the background in ADU of an integer frame, else in percent of the full scale. Each frame of the
-// night is read with its own facts, since the blocks of a run may bin differently.
+// else in pixels, and the background in ADU of an integer frame, else in percent of the full scale. Each measurement of
+// the night is read with the facts of its frame or of its capture session (measuredFrameLookup), since the blocks of a run
+// may bin differently; one whose frame and session the tab does not hold has no value in arcseconds or ADU, so it is left
+// out of the baseline rather than scaled by another block's optics.
 function consoleReadouts(frame: FrameFacts | undefined): readonly ConsoleReadout[] {
 	const hfd: ConsoleReadout =
 		frameScale(frame) === undefined ? { quantity: 'hfd', label: 'HFD, px', value: (metrics) => metrics.hfd, digits: 2, unit: ' px', relative: false } : { quantity: 'hfd', label: 'HFD, ″', value: (metrics, facts) => scaled(metrics.hfd, frameScale(facts)), digits: 1, unit: '″', relative: false }
@@ -170,8 +172,8 @@ export function FrameStrip({ frames, zone }: { readonly frames: readonly Capture
 // the heading names the frame and the baseline once, so each reading only carries its signed deviation.
 export function LastFrameReadouts({ frame, data, zone, baseline }: { readonly frame?: CaptureFrameSummary; readonly data: ConsoleData; readonly zone: string; readonly baseline: string }) {
 	const { lastMetrics, samples, frames } = data
-	// Frames of the night by id, whose facts give each measurement its units.
-	const facts = new Map(frames.map((each) => [each.frameId, each]))
+	// Frames of the night whose facts give each measurement its units: its own, else one of its capture session.
+	const factsOf = measuredFrameLookup(frames)
 	const about = frame ? `#${frame.generation} · ${formatClockTime(frame.time, zone)} · ${frame.acquisition?.filter ?? 'No filter'}${frame.acquisition?.exposure === undefined ? '' : ` · ${formatExposureTime(frame.acquisition.exposure)}`}` : undefined
 
 	return (
@@ -185,7 +187,7 @@ export function LastFrameReadouts({ frame, data, zone, baseline }: { readonly fr
 					<ReadoutGrid columns={4} size="small">
 						{consoleReadouts(frame).map(({ quantity, label, value: valueOf, digits, unit, relative }) => {
 							const value = valueOf(lastMetrics, frame)
-							const values = samples.flatMap((each) => valueOf(each.metrics, facts.get(each.frameId) ?? frame) ?? [])
+							const values = samples.flatMap((each) => valueOf(each.metrics, factsOf(each.frameId, each.sessionId)) ?? [])
 							return (
 								<Readout key={quantity} label={label} caption={deviationCaption(deviationFromMedian(value, values), { digits, unit, relative, bare: true })}>
 									{value === undefined ? MISSING : digits === 0 ? formatCount(Math.round(value)) : formatFixed(value, digits)}

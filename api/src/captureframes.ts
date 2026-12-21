@@ -224,6 +224,9 @@ interface FrameEntry extends StoredFrame {
 	// Optics its preview named, completed as those of a capture are (#completedOptics); absent when it named none. A saved
 	// frame reads the optics its capture recorded instead, which survive a restart.
 	optics?: FrameOptics
+	// Binning its preview named, the one its request asked for; absent when it named none. A saved frame reads the binning
+	// its capture recorded instead.
+	binning?: Binning
 	// Id of the open document holding the pixels; absent when none is open.
 	imageId?: string
 	// Description of that document.
@@ -281,7 +284,7 @@ export interface CaptureFrameSummary {
 	// Optics the frame was taken through, which give its image scale with its binning: the ones its capture recorded, else
 	// the ones its preview named; absent for a frame of another operation, or one whose capture named no focal length.
 	readonly optics?: FrameOptics
-	// Binning its capture requested, else the one its header names; absent when neither is known.
+	// Binning its capture recorded, else the one its preview named, else the one its header names; absent when none is known.
 	readonly binning?: Binning
 	// Whether the frame has a thumbnail, served by GET /api/capture-frames/frames/:frameId/thumbnail; absent when not.
 	readonly thumbnail?: true
@@ -801,17 +804,18 @@ export class CaptureFrameRegistry implements Disposable {
 		const { sessionId, generation, connectionId, deviceId, time, path, file, frameType, width, height, channels, cfa, bitpix, acquisition } = frame
 		const cameraId = this.#cameras.resolvedEquipment({ connectionId, deviceId })
 		const optics = this.#completedOptics(frame.optics, cameraId)
+		const { binning } = frame
 		const source = this.#source(connectionId, deviceId, cameraName, cameraId)
 		const { key } = source
 		const frameId = captureFrameId(sessionId, generation)
 		let entry = this.#frames(source).find((e) => e.frameId === frameId)
 
 		if (entry) {
-			Object.assign(entry, { width, height, channels, cfa, bitpix, acquisition, optics })
+			Object.assign(entry, { width, height, channels, cfa, bitpix, acquisition, optics, binning })
 			// The write may have completed before the frame was decoded.
 			if (entry.file !== 'saved' && entry.file !== 'failed') entry.file = file
 		} else {
-			entry = { frameId, origin, sequence: ++this.#counter, connectionId, deviceId, cameraName, cameraId, sessionId, generation, time, frameType, width, height, channels, cfa, bitpix, acquisition, optics, path, file, revision: 0, restored: false }
+			entry = { frameId, origin, sequence: ++this.#counter, connectionId, deviceId, cameraName, cameraId, sessionId, generation, time, frameType, width, height, channels, cfa, bitpix, acquisition, optics, binning, path, file, revision: 0, restored: false }
 		}
 
 		entry.imageId = info.id
@@ -1246,7 +1250,7 @@ export class CaptureFrameRegistry implements Disposable {
 	#summary({ connectionId, deviceId }: SourceEntry, frame: FrameEntry): CaptureFrameSummary {
 		const { frameId, origin, sequence, revision, cameraName, sessionId, generation, time, frameType, width, height, channels, bitpix, cfa, acquisition, metrics, capture, thumbnail, path, file, imageId } = frame
 		const optics = capture?.optics ?? frame.optics
-		const binning = capture ? { x: capture.binX, y: capture.binY } : acquisition?.binning
+		const binning = capture ? { x: capture.binX, y: capture.binY } : (frame.binning ?? acquisition?.binning)
 		return {
 			frameId,
 			origin,

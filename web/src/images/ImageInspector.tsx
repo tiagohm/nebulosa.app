@@ -36,7 +36,7 @@ const CAMERA_FIELD = 'Camera'
 // writes the name of the mount into it.
 const ACQUISITION_FIELDS: readonly (readonly [label: string, format: (acquisition: ImageAcquisition) => string | undefined])[] = [
 	['Object', (a) => a.object],
-	['Exposure start (UTC)', (a) => a.date && formatDate(a.date)],
+	['Exposure start', (a) => a.date && formatDate(a.date)],
 	['Exposure', (a) => (a.exposure === undefined ? undefined : formatExposureTime(a.exposure))],
 	['Filter', (a) => a.filter],
 	['Gain', (a) => a.gain?.toString()],

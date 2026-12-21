@@ -21,7 +21,7 @@ import { ProgressBar } from '../ui/ProgressBar'
 import { TabStrip } from '../ui/TabStrip'
 import { type BottomView, cameraBottomViews, chooseBottomView, followAutoFocus, followGuidingCalibration } from './bottomview'
 import { useCameraOperationContext } from './cameracontext'
-import { captureFramesState, frameSourceKey, knownCaptureFrame, listedFrameCount } from './captureframes'
+import { captureFramesState, frameSourceKey, listedFrameCount, measuredFrameLookup } from './captureframes'
 import { CaptureFramesCarousel } from './CaptureFramesCarousel'
 import { frameReadings } from './framereadings'
 import { type ImageDocument, imagesState, selectImageTool } from './images'
@@ -202,7 +202,9 @@ function FrameLine({ cameraKey: key, guiding }: FrameLineProps) {
 	const samples = useSnapshot(frameMetricsRuntime).cameras[key]?.samples
 	const frames = useSnapshot(captureFramesState)
 	const latest = samples?.at(-1)
-	const frame = latest && knownCaptureFrame(frames, frameSourceKey(latest.connectionId, latest.deviceId), latest.frameId)
+	const source = latest ? frameSourceKey(latest.connectionId, latest.deviceId) : ''
+	// Frame whose facts read the measurements of the capture of the latest one: its own, else one of the same session.
+	const frame = latest ? measuredFrameLookup([frames.latest[source], ...(frames.frames[source] ?? [])])(latest.frameId, latest.sessionId) : undefined
 	const readings = latest ? frameReadings(latest.metrics, frame) : []
 	// Readings of every measured frame of the capture of the latest one, in the units of the latest one.
 	const session = latest && samples ? samples.filter((sample) => sample.sessionId === latest.sessionId).map((sample) => frameReadings(sample.metrics, frame)) : []

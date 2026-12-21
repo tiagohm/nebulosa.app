@@ -356,7 +356,7 @@ export function TargetCenteringSections({ device, availability, mount, guideOutp
 							disabled={locked}
 							onChange={(value) => update({ solveFilter: value === FILTER_IN_PLACE ? undefined : Number(value) })}
 						/>
-						{shown.solveFilter !== undefined && <Notice>The wheel changes to the solve filter before the first frame and back to the filter in place once the session ends, a stop included, with the focus offsets of both when they are known.</Notice>}
+						{shown.solveFilter !== undefined && <Notice>The wheel turns to the solve filter, with its focus offset, before the first frame and back once the session ends or stops.</Notice>}
 					</>
 				)}
 			</CollapsibleSection>

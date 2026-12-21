@@ -163,7 +163,7 @@ export function MeteorShowerCalendar({
 					</div>
 				))}
 			</div>
-			<Notice>A name marks the published maximum; "(ref.)" marks the IAU mean reference, which is not a maximum; a triangle marks a year-specific event of that year. The number in a corner counts the showers active that day.</Notice>
+			<Notice>A name marks the published maximum, "(ref.)" the IAU mean reference, a triangle a year-specific event, and a corner number the showers active that day.</Notice>
 		</section>
 	)
 }

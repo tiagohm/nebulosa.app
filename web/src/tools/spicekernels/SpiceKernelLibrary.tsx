@@ -193,7 +193,7 @@ function Installed({ kernels, names, selected, onSelect }: InstalledProps) {
 					</span>
 				}
 			>
-				<Notice className="max-w-3xl">Where kernels overlap, the one with precedence 1 provides the body, unless Bodies prefers another kernel for it. A new kernel enters at precedence 1; move a kernel from its panel.</Notice>
+				<Notice className="max-w-3xl">Where kernels overlap, precedence 1 provides the body unless Bodies prefers another kernel; a new kernel enters at precedence 1.</Notice>
 				<Table
 					columns={[
 						{ key: 'rank', label: '#', numeric: true },

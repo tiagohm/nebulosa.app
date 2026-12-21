@@ -204,13 +204,13 @@ export function MeteorShowers() {
 				<Checkbox label="Keep the radiant away from the Moon" checked={state.moonSeparation !== undefined} onChange={(on) => (meteorShowersState.moonSeparation = on ? 30 : undefined)} />
 				{state.moonSeparation !== undefined && <NumberInput label="Smallest Moon separation" value={state.moonSeparation} min={5} max={120} step={5} suffix="°" onChange={(value) => (meteorShowersState.moonSeparation = value)} />}
 				<NumberInput label="Nights ranked" value={state.rankedNights} min={1} max={MAX_RANKED_NIGHTS} step={1} onChange={(value) => (meteorShowersState.rankedNights = value)} />
-				<Notice>A window is a stretch of the night dark enough with the radiant high enough, and the Moon away from it when asked: when it can be watched, not how many meteors appear.</Notice>
+				<Notice>A window is when the night is dark, the radiant high, and the Moon away if asked: when the shower can be watched, not how many meteors appear.</Notice>
 			</CollapsibleSection>
 			<CollapsibleSection id="meteorShowers.rates" title="Modelled Rates" summary={state.rates.enabled ? `LM ${state.rates.limitingMagnitude}` : 'Off'} defaultOpen={false}>
 				<Checkbox label="Model meteor rates where a published activity profile exists" checked={state.rates.enabled} onChange={(on) => (meteorShowersState.rates.enabled = on)} />
 				<NumberInput label="Limiting magnitude" value={state.rates.limitingMagnitude} min={3} max={7.5} step={0.1} disabled={!state.rates.enabled} onChange={(value) => (meteorShowersState.rates.limitingMagnitude = value)} />
 				<NumberInput label="Field obstructed" value={state.rates.obstructedPercent} min={0} max={90} step={5} suffix="%" disabled={!state.rates.enabled} onChange={(value) => (meteorShowersState.rates.obstructedPercent = value)} />
-				<Notice>Your assumptions, not measurements: the rate is the profile ZHR scaled by the radiant height, the limiting magnitude, and the obstruction, for an ideal observer. No Moon, weather, or sporadic background is applied.</Notice>
+				<Notice>Your assumptions, not measurements: the profile ZHR scaled by the radiant height, limiting magnitude, and obstruction, without Moon, weather, or sporadics.</Notice>
 			</CollapsibleSection>
 		</>
 	)

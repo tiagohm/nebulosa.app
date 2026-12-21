@@ -199,7 +199,7 @@ function DitherForm({ camera, settings, devices, applicable, locked }: DitherFor
 					<NumberInput label="Settle" suffix="s" value={settings.settleTime} min={0} max={DITHER_MAXIMUM_SETTLE} disabled={fieldsDisabled} onChange={(settleTime) => update({ settleTime })} />
 					<Checkbox label="Dither in RA only" checked={settings.raOnly} disabled={fieldsDisabled} onChange={(raOnly) => update({ raOnly })} />
 					<Notice>After the delay, the mount dithers, then waits the settle time; nothing measures the settle.</Notice>
-					{settings.movement === 'pulse' && <Notice>Pulses go in the mount's nominal directions. If this mount moves the other way, the dithers, Spiral and Grid included, come out mirrored: reverse a direction under Advanced.</Notice>}
+					{settings.movement === 'pulse' && <Notice>Pulses go in the mount's nominal directions, so on a mount that moves the other way every dither comes out mirrored: reverse a direction under Advanced.</Notice>}
 					{settings.movement === 'pulse' && (
 						<CollapsibleSection id="images.camera-acquisition.dithering.advanced" title="Advanced" defaultOpen={false}>
 							<Select label="+RA pulse" options={RA_DIRECTIONS} value={pulse.rightAscensionDirection} format={directionLabel} disabled={fieldsDisabled || !mountIdentity} onChange={(rightAscensionDirection) => updatePulse({ rightAscensionDirection })} />

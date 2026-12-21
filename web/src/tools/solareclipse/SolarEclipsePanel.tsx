@@ -204,7 +204,7 @@ export function SolarEclipsePanel() {
 				</CollapsibleSection>
 			)}
 			<CollapsibleSection id="solarEclipse.about" title="About" defaultOpen={false}>
-				<Notice>A computed prediction from the toolkit's ephemerides, without the site's elevation, the terrain, or the profile of the lunar limb; times near the edges of the path are less certain.</Notice>
+				<Notice>A prediction from the toolkit's ephemerides, without elevation, terrain, or the lunar limb profile, so times near the edges of the path are less certain.</Notice>
 			</CollapsibleSection>
 		</>
 	)

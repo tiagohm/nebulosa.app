@@ -223,9 +223,7 @@ export function ExternalToolDetail({ tool, onDirtyChange }: ExternalToolDetailPr
 					{tool.fields.includes('indexDirectory') && (
 						<>
 							<TextInput label="Index folder" placeholder="Empty for the default index folder" value={draft.indexDirectory ?? ''} onChange={(e) => edit({ ...draft, indexDirectory: e.target.value })} />
-							<Notice>
-								Folder of Nebulosa (.nqi) and Astrometry.net (index-*.fits) quad index files on the server, searched with its subfolders. They solve images anywhere on the sky at the scales of their bands. Empty, the default index folder is searched, where the downloaded index bands are installed.
-							</Notice>
+							<Notice>Server folder of Nebulosa (.nqi) and Astrometry.net (index-*.fits) quad index files, subfolders included; empty, the default index folder is searched.</Notice>
 						</>
 					)}
 					<NumberInput label={gateway ? 'Startup time limit' : 'Run time limit'} suffix="s" min={min / 1000} max={max / 1000} step={1} value={draft.timeout / 1000} onChange={(seconds) => edit({ ...draft, timeout: seconds * 1000 })} />

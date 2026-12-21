@@ -92,7 +92,7 @@ export function MeridianFlipToolSections({ camera, focuser, policy }: MeridianFl
 					<DataRow label="Retries without a solution">{centering.noSolutionRetries}</DataRow>
 					<DataRow label="Whole-sky retry">{centering.blindRetry ? 'Yes' : 'No'}</DataRow>
 				</DataList>
-				<Notice>The settings of Target Centering for the main camera, used to recenter and to infer the flip. The flip suspends and restores guiding itself, so the guiding option of Target Centering does not apply.</Notice>
+				<Notice>The Target Centering settings of the main camera recenter and infer the flip; its guiding option does not apply, since the flip suspends and restores guiding.</Notice>
 				<PanelActions actions={tab ? [{ id: 'targetCentering', icon: 'target', label: 'Open Target Centering', onClick: () => openCameraTool(device.connectionId, device.id, 'target-centering') }] : []} />
 			</CollapsibleSection>
 			{focuser.device && (

@@ -101,7 +101,7 @@ export function DiffractionCalculator({ entry, onChange, context }: CalculatorVi
 					</FieldGrid>
 					<TelescopeModelSearch label="Focal ratio from a telescope model" onPick={(model) => onChange({ ...entry, draft: diffractionFromTelescopeModel(draft, model) })} />
 					<CameraModelSearch label="Pixel size from a camera model" onPick={(model) => model.pixelSize !== undefined && set({ pixelSize: positiveText(model.pixelSize) })} />
-					<Notice>550 nm is green light, near the eye&apos;s peak; Hα is 656.3 nm. The focal ratio is that of the effective focal length; importing needs the aperture, and a telescope model gives its native ratio, without reducer or Barlow.</Notice>
+					<Notice>The focal ratio is the effective one, while a telescope model gives its native ratio without reducer or Barlow; 550 nm is green light, Hα 656.3 nm.</Notice>
 				</>
 			}
 			results={

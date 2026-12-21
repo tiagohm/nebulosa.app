@@ -104,11 +104,7 @@ export function DewCalculator({ entry, onChange, context }: CalculatorViewProps<
 						{draft.mode === 'humidity' && <NumberField label="Dew point" suffix="°C" signed value={draft.dewPoint} onChange={(dewPoint) => set({ dewPoint })} />}
 						{draft.mode === 'frost' && <NumberField label="Humidity over ice" field="Relative humidity over ice" suffix="%" value={draft.iceHumidity} onChange={(iceHumidity) => set({ iceHumidity })} />}
 					</FieldGrid>
-					{draft.mode === 'frost' ? (
-						<Notice>The humidity relative to ice, not the humidity a weather station reports, which is relative to water. Above freezing the dew point is the condensation temperature.</Notice>
-					) : (
-						<Notice>Ambient air temperature and the humidity relative to water, as weather stations report it.</Notice>
-					)}
+					{draft.mode === 'frost' ? <Notice>Humidity relative to ice, not to water as a weather station reports; above freezing the dew point is the condensation temperature.</Notice> : <Notice>Ambient air temperature and the humidity relative to water, as weather stations report it.</Notice>}
 				</>
 			}
 			results={

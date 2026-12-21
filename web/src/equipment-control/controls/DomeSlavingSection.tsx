@@ -80,11 +80,7 @@ export function DomeSlavingSection({ device, dome, busy }: DomeSlavingSectionPro
 			{dome.canSetAzimuth && <Checkbox label="Follow the mount (Nebulosa)" checked={following} disabled={following ? !!pending : !!startReason} title={following ? undefined : startReason} onChange={toggle} />}
 			{error && <Notice error>{formatSentence(error)}</Notice>}
 			{slaving?.moveError && <Notice error>{formatSentence(slaving.moveError)}</Notice>}
-			{following ? (
-				<Notice>Nebulosa turns the dome with the mount and keeps it still while the Main Camera exposes; every frame waits until the slit is on the telescope. Stop on the dome ends it.</Notice>
-			) : (
-				dome.slaved && <Notice>The driver moves the dome with the mount; switch slaving off to move it from here.</Notice>
-			)}
+			{following ? <Notice>Nebulosa turns the dome with the mount, keeps it still while the Main Camera exposes, and makes every frame wait for the slit; Stop on the dome ends it.</Notice> : dome.slaved && <Notice>The driver moves the dome with the mount; switch slaving off to move it from here.</Notice>}
 		</PanelSection>
 	)
 }

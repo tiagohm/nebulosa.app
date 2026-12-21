@@ -198,7 +198,7 @@ function FieldBands({ framing, bands }: { readonly framing: ResolvedFraming; rea
 function YourFields({ framings, bands }: { readonly framings: readonly ResolvedFraming[]; readonly bands: readonly QuadIndexBandItem[] }) {
 	return (
 		<PanelSection title="For Your Fields">
-			<Notice>The bands that suit the field of view of the cameras of the Equipment Setup and of each framing. One installed band solves a field. Two bands suit most fields, and the second makes solves faster and more reliable with few stars, clouds, or a cropped frame.</Notice>
+			<Notice>Bands that suit the fields of the Equipment Setup cameras and of each framing: one installed band solves a field, and a second makes solves faster and surer.</Notice>
 			<ul className="m-0 flex list-none flex-col divide-y divide-line-100 p-0">
 				{framings.map((framing) => (
 					<FieldBands key={framing.id} framing={framing} bands={bands} />
@@ -261,7 +261,7 @@ export function QuadIndexDownloads({ indexDirectory, onUseDefault }: QuadIndexDo
 		<>
 			<PanelSection title="Index Downloads">
 				<DataRow label="Default index folder">{snapshot.directory}</DataRow>
-				<Notice>A solve searches only the installed bands that fit the field of view of its image, and reads from disk only the tiles it needs. A band is installed once its download is checked complete.</Notice>
+				<Notice>A solve searches only the installed bands that fit its image's field, reading only the tiles it needs; a band is installed once its download checks complete.</Notice>
 				{!snapshot.searched &&
 					(indexDirectory.trim() ? (
 						<>

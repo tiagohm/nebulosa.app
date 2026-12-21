@@ -151,7 +151,7 @@ export function MatchedFlatsSection({ device, settings, wheelNames, equipment, r
 					<Notice key={key}>{formatSentence(note)}</Notice>
 				))}
 			{error && <Notice error>{formatSentence(error)}</Notice>}
-			<Notice>Each configuration turns the rotator back to the angle of its lights, then takes the flats of its filters with the settings of the form filter of the same name, unattended: the panel lights them and the cover closes.</Notice>
+			<Notice>Each configuration turns the rotator back to its lights' angle and takes its flats unattended, with the settings of the form's filter of the same name.</Notice>
 		</CollapsibleSection>
 	)
 }

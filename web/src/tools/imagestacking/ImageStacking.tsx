@@ -606,7 +606,7 @@ function ImportDialog({ projectId, jobId: handed, onClose }: { readonly projectI
 			<div className="flex min-h-0 flex-col gap-3">
 				{jobId === undefined && (
 					<>
-						<Notice className="max-w-prose">Choose directories or files of this server. Frames are referenced where they are and never changed; their roles and filters come from their headers, never from their names.</Notice>
+						<Notice className="max-w-prose">Choose directories or files of this server; frames are never moved or changed, and their roles and filters come from their headers, not their names.</Notice>
 						{paths.length > 0 && (
 							<div className="flex min-h-0 flex-col gap-0 overflow-y-auto">
 								{paths.map((path) => (

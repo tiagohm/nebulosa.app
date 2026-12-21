@@ -193,7 +193,7 @@ export function PlanetMoonsTable({ state, elongations, timeZone }: PlanetMoonsTa
 					)
 				})}
 			</Table>
-			<Notice>Magnitudes are approximate (mean opposition magnitudes scaled by distance), and the aperture is the visual one under a dark sky: the planet's glare asks for more, a camera for less.</Notice>
+			<Notice>Magnitudes are approximate, from mean opposition magnitudes scaled by distance, and the aperture is the visual one under a dark sky.</Notice>
 		</div>
 	)
 }

@@ -94,7 +94,7 @@ function WindowSection({ mount, draft, onChange, monitor, saved, pending, onAppl
 			<NumberInput label="Settle time" value={draft.settleSeconds} min={0} max={MERIDIAN_FLIP_MAXIMUM_SETTLE_SECONDS} suffix="s" disabled={pending} onChange={(value) => onChange({ ...draft, settleSeconds: value })} />
 			{running && changed && <Notice>The running monitor uses other settings until these are applied.</Notice>}
 			{limitWarning && <Notice warning>{limitWarning}</Notice>}
-			<Notice>Preferences of when to flip, not a physical limit of the mount: that is its limit past the meridian in the Inventory, at which tracking stops, or the mount's own.</Notice>
+			<Notice>Preferences of when to flip, not the mount's physical limit past the meridian, which is set in the Inventory or by the mount itself.</Notice>
 			<Actions>
 				<Button variant="secondary" disabled={pending || !changed} title={changed ? undefined : 'Nothing changed.'} onClick={onApply}>
 					{running ? 'Apply' : 'Remember'}
@@ -145,8 +145,8 @@ function ExecutorSections({ mount }: { readonly mount: RoleDevice }) {
 			<CollapsibleSection id="meridianFlip.advanced" title="Advanced Policy" summary={[policy.treatUnknownMountAsGem, policy.allowInferredAutoResume].some(Boolean) ? 'Changed' : 'Defaults'} defaultOpen={false}>
 				<Checkbox label="Treat an unknown mount type as German equatorial" checked={policy.treatUnknownMountAsGem} disabled={running} onChange={(treatUnknownMountAsGem) => update({ treatUnknownMountAsGem })} />
 				<Checkbox label="Resume imaging after an inferred flip" checked={policy.allowInferredAutoResume} disabled={running || !hasCamera} onChange={(allowInferredAutoResume) => update({ allowInferredAutoResume })} />
-				<Notice>A mount that reports no usable pier side, or a simulator, has its flip inferred: Target Centering solves the target before and after it and compares the turn of the field. A pier side the driver reports verifies the flip by itself, without these solves.</Notice>
-				{policy.allowInferredAutoResume && <Notice>An inferred flip rests on plate solutions taken before and after the motion, not on the mount's own report: a rotator, a changed optical train, or a flipped image can mimic it.</Notice>}
+				<Notice>Without a usable pier side, or on a simulator, the flip is inferred from plate solves before and after it, comparing the turn of the field.</Notice>
+				{policy.allowInferredAutoResume && <Notice>An inferred flip rests on plate solves, not on the mount's report: a rotator, a changed optical train, or a flipped image can mimic it.</Notice>}
 			</CollapsibleSection>
 			<CollapsibleSection id="meridianFlip.equipment" title="Equipment" summary={device ? `${device.name} and ${assigned} of 5 more` : 'No mount'} defaultOpen={false}>
 				<EquipmentList>
@@ -162,7 +162,7 @@ function ExecutorSections({ mount }: { readonly mount: RoleDevice }) {
 					<DataRow label="Pier side">{mountState ? (mountState.hasPierSide ? MERIDIAN_PIER_SIDES[mountState.pierSide] : 'Not reported') : MISSING}</DataRow>
 					<DataRow label="Commands">{mountState ? [mountState.canFlip && 'Native flip', mountState.canGoTo && 'GoTo'].filter(Boolean).join(', ') || 'None' : MISSING}</DataRow>
 				</DataList>
-				<Notice>A flip uses these devices as they are when it starts, and the camera tool settings summarized below as they are when it is asked for or armed; a later change applies to the next request.</Notice>
+				<Notice>A flip takes these devices as they are when it starts, and the camera tool settings below as they are when it is asked for or armed.</Notice>
 			</CollapsibleSection>
 			<MeridianFlipToolSections camera={camera} focuser={focuser} policy={policy} />
 		</>
@@ -195,7 +195,7 @@ function FirmwareLimitInput({ minutes, disabled, onChange }: FirmwareLimitInputP
 					{minutes === undefined ? 'Enter Limit' : 'Clear Limit'}
 				</Button>
 			</Actions>
-			<Notice>Enter it as the mount is set, such as the Meridian Treatment of an iOptron mount. It is never read from or written to the mount, and two automatic flippers must not both be active.</Notice>
+			<Notice>Enter it as set on the mount, such as an iOptron's Meridian Treatment; Nebulosa never reads or writes it, and two automatic flippers must not both be active.</Notice>
 		</div>
 	)
 }

@@ -81,7 +81,7 @@ function EphemerisSources({ snapshot, error }: EphemerisSourcesProps) {
 					{saving && <span className="text-xs text-ink-300">Saving…</span>}
 				</div>
 				{error && <Notice error>{formatSentence(error)}</Notice>}
-				<Notice>Applies to the whole server and every profile. While offline, nothing asks JPL on its own: an asteroid or comet no kernel covers, an orbit lookup, or a close approach is answered only if it was read before. Downloading or generating a kernel still uses the network.</Notice>
+				<Notice>Applies to the whole server: offline, nothing asks JPL on its own, so an object no kernel covers is answered only if read before; kernel downloads still go out.</Notice>
 			</section>
 			<section className="flex max-w-md flex-col gap-3">
 				<SectionHeading as="h2">Source Order</SectionHeading>
@@ -89,7 +89,7 @@ function EphemerisSources({ snapshot, error }: EphemerisSourcesProps) {
 					<DataRow label="Map, planners, events">{offline ? 'Kernels → Theories' : 'Kernels → Theories → Horizons'}</DataRow>
 					<DataRow label="Selected object, slews">{offline ? 'Kernels → Theories' : 'Kernels → Horizons → Theories'}</DataRow>
 				</DataList>
-				<Notice>Each position comes whole from the first source that covers it. Theories are the analytical models built into Nebulosa; Horizons is the online ephemeris service of JPL.</Notice>
+				<Notice>Each position comes whole from the first source that covers it; Theories are Nebulosa's analytical models, Horizons the online service of JPL.</Notice>
 			</section>
 			<section className="flex max-w-md flex-col gap-3">
 				<SectionHeading as="h2">Kernels</SectionHeading>

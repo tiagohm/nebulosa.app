@@ -32,7 +32,7 @@ export function NotificationSettings() {
 		<div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
 			<section className="flex max-w-md flex-col gap-3">
 				<SectionHeading>Webhook</SectionHeading>
-				<Notice>Nebulosa posts each notification of level warning or error, and every one of Safety, to this address as JSON. Use the webhook of a messaging or alerting service that wakes you.</Notice>
+				<Notice>Each warning or error notification, and every one of Safety, is posted here as JSON: use the webhook of a messaging or alerting service that wakes you.</Notice>
 				<Checkbox label="Forward notifications" checked={settings?.enabled === true} disabled={!settings || !!pending || (!configured && url.trim() === '')} title={!configured && url.trim() === '' ? 'Give the URL of the webhook first' : undefined} onChange={(enabled) => void save(enabled)} />
 				<TextInput label="Webhook URL" type="url" placeholder={configured ? 'A URL is kept; type another to replace it' : 'https://'} value={url} disabled={!settings || !!pending} onChange={(e) => setUrl(e.target.value)} />
 				<div className="flex flex-wrap items-center gap-2">

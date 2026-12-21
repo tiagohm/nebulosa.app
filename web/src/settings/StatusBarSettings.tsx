@@ -199,10 +199,7 @@ export function StatusBarSettings() {
 						</Button>
 					</>
 				)}
-				<Notice>
-					The clock is always the real current time, never the Sky simulation clock. It takes only the room left once every device chip and operation fits, so a narrow bar may leave it out, and the secondary reading shows only when room remains after the primary, and the time zone only after every reading.
-					The details button at the right end of the bar always lists it.
-				</Notice>
+				<Notice>The clock shows the real time, never the Sky simulation's, in the room the chips leave; the details button at the end of the bar always lists it.</Notice>
 			</section>
 			<section className="flex max-w-md flex-col gap-3">
 				<SectionHeading as="h2">Devices</SectionHeading>
@@ -219,10 +216,7 @@ export function StatusBarSettings() {
 								<div className="-mt-1 flex flex-col gap-3 pb-1">{unassignedRows}</div>
 							</details>
 						)}
-				<Notice>
-					Unchecking a device hides its chip while it is connected. A device of the equipment setup that is not connected always has a chip, kept in view first: a disconnected one shows its icon in red, and any other says its status. A weather station that reads unsafe is kept in view first too, saying so
-					even with its status unchecked. A chip with no reading checked shows its icon alone. Guiding shows its state with the running operations, apart from the guide camera. The details button lists every device with its full reading.
-				</Notice>
+				<Notice>Unchecking a device hides its chip while connected, but a disconnected device of the setup, or a weather station reading unsafe, keeps one in view first.</Notice>
 			</section>
 		</div>
 	)

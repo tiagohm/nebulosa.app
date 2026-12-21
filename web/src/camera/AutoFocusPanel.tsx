@@ -220,7 +220,7 @@ export function AutoFocusSections({ device, availability, focuser, settings: ide
 							disabled={locked}
 							onChange={(value) => update({ focusFilter: value === FILTER_IN_PLACE ? undefined : Number(value) })}
 						/>
-						{settings.focusFilter !== undefined && <Notice>The wheel changes to the focus filter with its focus offset before the sweep, and back to the filter in place with its offset once the session ends; a stop does so only when it returns to the start position.</Notice>}
+						{settings.focusFilter !== undefined && <Notice>The wheel turns to the focus filter, with its offset, before the sweep and back once the session ends; a stop turns it back only when it returns to the start.</Notice>}
 					</>
 				)}
 			</CollapsibleSection>

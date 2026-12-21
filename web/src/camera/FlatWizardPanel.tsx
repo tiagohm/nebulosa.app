@@ -297,7 +297,7 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 				</div>
 				<Notice>Accepted frames are saved in its flats/ folder; existing files are never replaced.</Notice>
 				<Checkbox label="Generate masters after acquisition" checked={shown.generateMasters === true} disabled={locked} onChange={(generateMasters) => update({ generateMasters: generateMasters || undefined })} />
-				{shown.generateMasters === true && <Notice>Each filter that completes becomes a master flat in the Calibration Library, corrected by the newest master dark-flat, or else the newest master bias, that matches its frames. Without one, its flats wait there for you.</Notice>}
+				{shown.generateMasters === true && <Notice>Each completed filter becomes a master flat, corrected by the newest matching master dark-flat or bias; without one, its flats wait in the Calibration Library.</Notice>}
 			</CollapsibleSection>
 			<CollapsibleSection id="images.flat-wizard.limits" title="Limits" summary={limitsSummary(shown)} defaultOpen={false}>
 				<Checkbox label="Known effective clipping" checked={shown.effectiveClip !== undefined} disabled={locked} onChange={(known) => update({ effectiveClip: known ? DEFAULT_FLAT_WIZARD_EFFECTIVE_CLIP : undefined })} />
@@ -341,7 +341,7 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 				{!running && panelAvailability && panelAvailability.status !== 'ready' && <Notice>{panelAvailability.message}</Notice>}
 				{!running && coverAvailability && coverAvailability.status !== 'ready' && <Notice>{coverAvailability.message}</Notice>}
 				{!running && (!wheelAssigned || !panelAssigned || !coverAssigned || coverAvailability?.status === 'unsupported') && wheel !== undefined && <EquipmentSetupButton />}
-				{wheel === undefined && <Notice>Only the Main Camera of the equipment setup uses its filter wheel, flat panel, and cover: with this camera you change the filter and the light yourself, and the cover is left as it is.</Notice>}
+				{wheel === undefined && <Notice>Only the Main Camera uses the setup's filter wheel, flat panel, and cover: with this camera you change the filter and the light yourself.</Notice>}
 			</CollapsibleSection>
 			<FileExplorerModal
 				open={choosingDirectory}

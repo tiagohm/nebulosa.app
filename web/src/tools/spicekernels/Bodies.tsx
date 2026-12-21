@@ -58,7 +58,7 @@ export function Bodies({ bodies, kernels, names, selected, onSelect }: BodiesPro
 
 	return (
 		<LibrarySection title="Bodies" className="min-h-0">
-			<Notice className="max-w-3xl">At each instant a body takes the segment of its preferred kernel where one covers it, otherwise the covering segment highest in the load order. Each link of a chain, such as Saturn → Saturn barycenter, is selected on its own. Select a body to see its segments.</Notice>
+			<Notice className="max-w-3xl">At each instant a body takes the segment of its preferred kernel, else the covering segment highest in the load order; select a body to see its segments.</Notice>
 			<VirtualList
 				items={bodies}
 				itemKey={bodyKey}

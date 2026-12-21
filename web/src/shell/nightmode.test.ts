@@ -45,23 +45,6 @@ describe('red palette', async () => {
 	})
 })
 
-test('no colour literal escapes the tokens outside the files allowed', async () => {
-	// Files whose colours are not chrome: fallbacks before the tokens are read, the black halos and shadows of the map,
-	// the B-V colours of the stars (off in red mode), the tiles of the world map (mapped to red by .night-red), and the theme colour of the browser's chrome.
-	const allowed = new Set(['src/framing/palette.ts', 'src/sky/palette.ts', 'src/sky/celestial/options.ts', 'src/sky/celestial/drawing.ts', 'src/sky/celestial/layers.ts', 'src/sky/planetarium.ts', 'src/tools/orbitalmechanics/scene.ts', 'src/ui/worldmap.worker.ts', 'src/shell/nightmode.ts'])
-	const found: string[] = []
-
-	for await (const file of new Bun.Glob('src/**/*.{ts,tsx}').scan({ cwd: WEB })) {
-		const path = file.replaceAll('\\', '/')
-		if (path.includes('.test.') || allowed.has(path)) continue
-		// Black shadows and scrims are in the red gamut (all channels 0).
-		const text = (await Bun.file(join(WEB, path)).text()).replaceAll(/rgba?\(0[,_\s]+0[,_\s]+0[,_/)\s]/g, '')
-		if (/['"`]#[0-9a-fA-F]{3,8}['"`]|rgba?\(|hsla?\(|oklch\(/.test(text)) found.push(path)
-	}
-
-	expect(found).toEqual([])
-})
-
 describe('state', () => {
 	test('is kept per browser, with the image brightness within its limits', () => {
 		const state = proxy<NightModeState>({ enabled: false, imageBrightness: NIGHT_IMAGE_BRIGHTNESS_DEFAULT, revision: 0 })

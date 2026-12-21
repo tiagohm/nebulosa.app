@@ -62,7 +62,7 @@ export function CalibrationView({ projectId }: { readonly projectId: string }) {
 
 	return (
 		<>
-			<Notice className="max-w-prose">Each list holds the masters of the Calibration Library that match the settings of these frames, newest first. A dark already holds the bias, so a bias is chosen only without one.</Notice>
+			<Notice className="max-w-prose">Each list holds the matching masters of the Calibration Library, newest first; a bias is chosen only without a dark, which already holds it.</Notice>
 			{items.map((cohort) => (
 				<CohortCard key={cohort.cohortId} projectId={projectId} cohort={cohort} />
 			))}
@@ -319,7 +319,7 @@ function SettingsForm({ project, groups }: { readonly project: StackingProjectDe
 					</Button>
 				</div>
 				{errors.settings && <Notice error>{formatSentence(errors.settings)}</Notice>}
-				<Notice className="max-w-prose">Frames failing a threshold stay in the project and out of the stack. A threshold of 0 checks nothing. Every filter registers onto the reference of the project reference filter.</Notice>
+				<Notice className="max-w-prose">Frames failing a threshold stay in the project but out of the stack, a threshold of 0 checks nothing, and every filter registers onto the project reference.</Notice>
 			</div>
 		</details>
 	)

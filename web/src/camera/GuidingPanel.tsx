@@ -262,9 +262,9 @@ export function GuidingSections({ device, availability, guideOutput, mount, sett
 			<CollapsibleSection id="images.guiding.calibration" title="Calibration" summary={`${calibrationPolicy} · ${formatPulse(settings.calibrationPulse)}`} defaultOpen={false}>
 				<Checkbox label="Restore a saved calibration that matches" checked={settings.autoRestoreCalibration} disabled={running || pending} onChange={(autoRestoreCalibration) => update({ autoRestoreCalibration })} />
 				<Checkbox label="Calibrate again on every start" checked={settings.recalibrateOnEveryStart} disabled={running || pending} onChange={(recalibrateOnEveryStart) => update({ recalibrateOnEveryStart })} />
-				<Notice>Every calibration is saved. Start Guiding restores the best one of the same equipment, binning, pixel scale and guide rate, adapted to the declination and the side of the pier; without one, it calibrates.</Notice>
+				<Notice>Start Guiding restores the best saved calibration of the same equipment, binning, pixel scale, and guide rate, adapted to the declination and pier side.</Notice>
 				<Checkbox label="Declination compensation" checked={settings.declinationCompensation} disabled={running || pending} onChange={(declinationCompensation) => update({ declinationCompensation })} />
-				<Notice>Scales the RA response of a calibration reused at another declination. Turn it off for a mount that scales its RA guide rate by the declination itself, or one that is not equatorial.</Notice>
+				<Notice>Scales the RA response of a reused calibration by the declination; turn it off for a mount that does so itself, or one that is not equatorial.</Notice>
 				<Checkbox label="Assume DEC orthogonal to RA" checked={settings.assumeDecOrthogonalToRa} disabled={running || pending} onChange={(assumeDecOrthogonalToRa) => update({ assumeDecOrthogonalToRa })} />
 				<div className="flex flex-col gap-2">
 					<NumberInput label="Calibration step" value={settings.calibrationPulse} min={GUIDING_MINIMUM_PULSE} max={GUIDING_MAXIMUM_PULSE} step={50} suffix="ms" disabled={running || pending} onChange={(calibrationPulse) => update({ calibrationPulse })} className="flex-1" />
@@ -317,7 +317,7 @@ export function GuidingSections({ device, availability, guideOutput, mount, sett
 						{session?.decBacklashEstimate !== undefined && <DataRow label="Estimate">{formatPulse(session.decBacklashEstimate)}</DataRow>}
 					</>
 				)}
-				<Notice>Lengthens the first DEC pulse after a reversal by the estimated backlash and learns it from the error that follows, up to the largest compensation; separate from the controller's reversal suppression. The calibration's estimate is one measurement, a starting point only.</Notice>
+				<Notice>Lengthens the first DEC pulse after a reversal by the backlash, which starts at the calibration's estimate and is learned from the error that follows.</Notice>
 				<Checkbox label="Stop guiding when the mount slews" checked={settings.stopGuidingOnSlew} disabled={running || pending} onChange={(stopGuidingOnSlew) => update({ stopGuidingOnSlew })} />
 			</CollapsibleSection>
 			<CollapsibleSection id="images.guiding.settle-and-dither" title="Settle and Dither" summary={`${formatFixed(settings.settle.pixels, 1)} px · ${settings.settle.time} s`} defaultOpen={false}>
@@ -498,7 +498,7 @@ function DarkSection({ device, session, enabled, disabled, onEnabled }: DarkSect
 					{dark.reason && <Notice error={dark.state === 'failed'}>{formatSentence(dark.reason)}</Notice>}
 				</>
 			)}
-			<Notice>A master of the Calibration Library is matched to the frames by size, binning, gain, offset, temperature and the exact exposure time; without a match the frames are guided without one. The preview shows the frames as taken.</Notice>
+			<Notice>A master matching size, binning, gain, offset, temperature, and exact exposure corrects the guide frames, not their preview; without one they go uncorrected.</Notice>
 		</CollapsibleSection>
 	)
 }
@@ -751,7 +751,7 @@ function WatchdogSection({ watchdog, disabled, onChange }: WatchdogSectionProps)
 					<NumberInput label="Of the last" value={lostFrames.frames} min={2} max={500} step={1} suffix="frames" disabled={disabled} onChange={(frames) => change('lostFrames', { frames: Math.round(frames) })} />
 				</>
 			)}
-			<Notice>The watchdog only warns, once per episode, and stops nothing. It judges the run while guiding, after each dither settles; the mass is compared with the star's when guiding settled. Error and RMS need the guide telescope of the Equipment Setup. Changes apply from the next Start Guiding.</Notice>
+			<Notice>The watchdog only warns, once per episode, from the next Start Guiding; Error and RMS need the guide telescope of the Equipment Setup.</Notice>
 		</CollapsibleSection>
 	)
 }

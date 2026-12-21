@@ -494,7 +494,7 @@ function SoftwareCorrection({ context, pending }: { readonly context: ModelConte
 				</Button>
 			)}
 			{blocker && !shownActive && <Notice>{blocker}</Notice>}
-			<Notice>A correction applies to the GoTos of Nebulosa, Mount Remote Control included. It never changes tracking, Sync, or manual motion, and a restart leaves it inactive.</Notice>
+			<Notice>A correction applies to the GoTos of Nebulosa, Mount Remote Control included, never to tracking, Sync, or manual motion; a restart leaves it inactive.</Notice>
 		</CollapsibleSection>
 	)
 }

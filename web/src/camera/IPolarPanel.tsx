@@ -168,7 +168,7 @@ export function IPolarSections({ device, availability, mount, settings: identity
 					</>
 				)}
 				{session?.state === 'readyToRefine' && <Notice>Start the refinement, then turn the azimuth and altitude knobs of the mount base while the error refreshes.</Notice>}
-				{session?.state === 'refining' && <Notice>Turn the azimuth and altitude knobs of the mount base until the pole marker sits on the RA axis marker; the mount is not moved. The error refreshes with every frame.</Notice>}
+				{session?.state === 'refining' && <Notice>Turn the azimuth and altitude knobs of the mount base until the pole marker sits on the RA axis marker; the mount does not move.</Notice>}
 				{!running && <SegmentedControl label="RA rotation" options={IPOLAR_MODES} value={shown.mode} format={(mode) => IPOLAR_MODE_LABELS[mode]} disabled={locked} onChange={(mode) => update({ mode })} />}
 				{!running && blocker === undefined && automatic && (
 					<Notice warning>
@@ -528,7 +528,7 @@ function DarkSection({ device, dark, exposureTime, locked, session, onChange }: 
 					{!session && masters !== undefined && masters.length === 0 && <Notice>The Calibration Library has no master dark yet; make one with the Dark Library Wizard.</Notice>}
 					{!session && !listed && <Notice>The dark #{dark.masterId} is no longer in the Calibration Library; choose another one.</Notice>}
 					{session?.dark && <Notice error={session.dark.state === 'failed' || (session.dark.state === 'notApplied' && dark.onUnavailable === 'stop')}>{ipolarDarkText(session.dark, dark.onUnavailable)}</Notice>}
-					{dark.masterId !== undefined && <Notice>The camera a master came from cannot be verified; the server checks the master against the exposure, size, gain, offset, binning, and temperature of every frame, and only the frame itself is shown.</Notice>}
+					{dark.masterId !== undefined && <Notice>The server checks the master against the exposure, size, gain, offset, binning, and temperature of every frame, but cannot verify the camera it came from.</Notice>}
 				</>
 			)}
 		</CollapsibleSection>

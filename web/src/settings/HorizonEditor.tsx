@@ -87,7 +87,7 @@ export function HorizonEditor({ rows, onChange, problem }: HorizonEditorProps) {
 					Clear
 				</Button>
 			</Actions>
-			<Notice>Azimuths from north through east and the altitude the sky is open at there, in degrees, joined in straight lines around the circle. The mounts at this site keep above it, and the Sky and the Observing Planner draw it.</Notice>
+			<Notice>Azimuths from north through east, with the altitude the sky is open at, in degrees; the mounts here keep above it, and the Sky and Planner draw it.</Notice>
 		</div>
 	)
 }

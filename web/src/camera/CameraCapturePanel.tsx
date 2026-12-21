@@ -249,7 +249,7 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 				{darkOffered && darkEntry && (
 					<>
 						<Checkbox label={`Use dark filter (slot ${darkEntry.slot + 1}: ${wheelSlots ? filterSlotName(wheelSlots, darkEntry.slot) : darkEntry.name})`} checked={useDarkFilter} disabled={locked} onChange={setUseDarkFilter} />
-						{useDarkFilter && <Notice>The wheel moves to the dark filter before the first frame and back after the last; the focuser never moves. Nothing checks the frames for light: most wheels are not light-tight.</Notice>}
+						{useDarkFilter && <Notice>The wheel moves to the dark filter for these frames and back after them; nothing checks them for light, and most wheels are not light-tight.</Notice>}
 					</>
 				)}
 				{lightBlocked && darkStatus === 'stale' && darkEntry && <Notice warning>{`The dark filter of the Equipment Setup was set for ${darkEntry.name}, which the wheel no longer names; set it again in Equipment Setup to use it.`}</Notice>}

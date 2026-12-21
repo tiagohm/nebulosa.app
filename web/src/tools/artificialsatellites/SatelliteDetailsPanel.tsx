@@ -230,7 +230,7 @@ export function SatelliteDetailsPanel({ observer, zone }: SatelliteDetailsPanelP
 						))}
 						{p.sunAltitude !== undefined && <DataRow label="Sun altitude here">{formatDegrees(p.sunAltitude, 1)}</DataRow>}
 					</DataList>
-					<Notice>Orbital speed is relative to the Earth's center. Sunset and sunrise are the satellite's entry into the Earth's umbra and its exit, within 1.5 orbits (2 days at most). No magnitude is estimated: the reflectivity of most satellites is unknown.</Notice>
+					<Notice>Speed is relative to the Earth's center, sunset and sunrise are its entry into and exit from the umbra within 1.5 orbits, and no magnitude is estimated.</Notice>
 				</CollapsibleSection>
 			)}
 

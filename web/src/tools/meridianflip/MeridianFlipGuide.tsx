@@ -61,7 +61,7 @@ export function MeridianFlipGuide() {
 					</li>
 				))}
 			</ol>
-			<Notice>The firmware limit is only what you enter in Flip Policy; it is never read from or written to the mount, so a firmware that flips by itself must not be active as well. No dome is slaved and no rotator is moved.</Notice>
+			<Notice>The firmware limit is only what you enter in Flip Policy, so a firmware that flips by itself must not be active too; no dome or rotator is moved.</Notice>
 		</CollapsibleSection>
 	)
 }

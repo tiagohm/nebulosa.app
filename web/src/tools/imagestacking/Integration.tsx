@@ -99,7 +99,7 @@ export function IntegrationView({ projectId }: { readonly projectId: string }) {
 			</div>
 			{running && job.recipe && <Notice>The fields show the recipe and memory of the run working; changes wait for it to end.</Notice>}
 			{few.length > 0 && <Notice warning className="max-w-prose">{`${few.join(', ')} ${few.length === 1 ? 'has' : 'have'} fewer than ${REJECTION_MIN_FRAMES} frames, too few for ${METHOD_LABELS[recipe.method]} to tell an outlier from the signal.`}</Notice>}
-			<Notice className="max-w-prose">Each filter is calibrated, registered onto the project grid, normalized to the reference of its filter, and combined into a linear master. Pixels covered by fewer frames than the minimum coverage hold no data. A filter whose inputs did not change reuses its master.</Notice>
+			<Notice className="max-w-prose">Each filter is calibrated, registered, normalized, and combined into a linear master, which is reused while its inputs stay the same.</Notice>
 			{plan && plan.groups.length > 0 && (
 				<Table className="shrink-0" columns={['Filter', 'Frames', 'Exposure', 'Combined', 'Memory', 'Disk', 'Plan']}>
 					{plan.groups.map((group) => (

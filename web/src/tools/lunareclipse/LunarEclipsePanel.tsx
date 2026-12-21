@@ -152,10 +152,7 @@ export function LunarEclipsePanel() {
 					<SegmentedControl label="Up" options={ORIENTATIONS} value={view.orientation} onChange={(orientation) => void setViewSettings(lunarEclipseState, { orientation })} format={(value) => (value === 'zenith' ? 'Zenith' : 'North')} />
 					<SegmentedControl label="East" options={HANDEDNESS} value={view.handedness} onChange={(handedness) => void setViewSettings(lunarEclipseState, { handedness })} format={(value) => (value === 'eastRight' ? 'Right' : 'Left')} />
 					<Checkbox label="Moon at the other contacts" checked={view.ghosts} onChange={(ghosts) => void setViewSettings(lunarEclipseState, { ghosts })} />
-					<Notice>
-						The Moon crossing the Earth's penumbra and umbra as seen from here; the shaded band is below the horizon. The angles place the contact on the Moon's limb, or between contacts the limb point nearest the shadow's center: the position angle from celestial north through east, the zenith angle from
-						the zenith. A geometric diagram, not a rendering.
-					</Notice>
+					<Notice>A geometric diagram of the Moon crossing the Earth's shadow, the shaded band below the horizon, with contact angles from celestial north and the zenith.</Notice>
 				</CollapsibleSection>
 			)}
 			{eclipse && durations && (
@@ -173,7 +170,7 @@ export function LunarEclipsePanel() {
 				</CollapsibleSection>
 			)}
 			<CollapsibleSection id="lunarEclipse.about" title="About" defaultOpen={false}>
-				<Notice>A computed prediction from the toolkit's ephemerides. Partial and total contacts are computed to about 5 s and penumbral ones to about 30 s, though the edges of the Earth's shadow are too diffuse to see them that sharply.</Notice>
+				<Notice>A prediction from the toolkit's ephemerides, to about 5 s for partial and total contacts and 30 s for penumbral ones, sharper than the diffuse shadow shows.</Notice>
 			</CollapsibleSection>
 		</>
 	)

@@ -427,7 +427,7 @@ function GroupPanel({ onMaster, onDeleted }: { readonly onMaster: (masterId: num
 				<DataRow label="Settings">{settingsText(group.metadata)}</DataRow>
 				<DataRow label="Frames">{group.required === undefined ? `${formatCount(group.usable)} usable of ${formatCount(group.total)}` : `${formatCount(group.usable)} usable, ${formatCount(group.required)} planned`}</DataRow>
 				<Findings findings={group.findings} />
-				{group.readiness === 'needsReview' && <Notice>What is marked Review cannot be verified from the files. Accept it in Build Master to build anyway, and the master records it; or declare the missing value on each frame in Frames.</Notice>}
+				{group.readiness === 'needsReview' && <Notice>What is marked Review cannot be verified from the files: accept it in Build Master, which records it, or declare the missing value on each frame in Frames.</Notice>}
 			</CollapsibleSection>
 			<CollapsibleSection id="calibration.build" title="Build Master">
 				<BuildForm key={group.groupId} groupId={group.groupId} kind={group.kind} shown={group.findings} onMaster={onMaster} />

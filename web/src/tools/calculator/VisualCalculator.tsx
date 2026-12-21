@@ -41,7 +41,7 @@ export function EyepieceCalculator({ entry, onChange, context }: CalculatorViewP
 						<NumberField label="Field stop" suffix="mm" optional value={draft.fieldStop} onChange={(fieldStop) => set({ fieldStop })} />
 					</FieldGrid>
 					<TelescopeModelSearch label="Telescope from a model" onPick={(model) => onChange({ ...entry, draft: eyepieceFromTelescopeModel(draft, model) })} />
-					<Notice>The telescope focal length includes any Barlow or reducer; importing applies its factor, and a telescope model gives its native focal length, the shortest of a range.</Notice>
+					<Notice>The focal length includes any Barlow or reducer, and a telescope model gives its native focal length, the shortest of a range; importing applies the factor.</Notice>
 				</>
 			}
 			results={

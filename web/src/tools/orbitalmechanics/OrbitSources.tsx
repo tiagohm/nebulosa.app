@@ -79,7 +79,7 @@ export function OrbitSources() {
 					))}
 				</div>
 			)}
-			<Notice>SBDB publishes osculating heliocentric elements at a solution epoch; the explorer propagates them as a two-body orbit, which drifts from the real motion away from that epoch.</Notice>
+			<Notice>SBDB elements are osculating at a solution epoch; the explorer propagates them as a two-body orbit, which drifts from the real motion away from it.</Notice>
 
 			<div className="mt-2 flex flex-col gap-2 border-t border-line-100 pt-3">
 				<TargetPicker label="SPK target" value={target} onChange={setTarget} />

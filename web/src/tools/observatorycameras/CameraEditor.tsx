@@ -88,7 +88,7 @@ export function CameraEditor({ camera, defaultSiteId, onClose }: CameraEditorPro
 					<Notice>TCP is the most reliable over Wi-Fi and through firewalls. Automatic lets MediaMTX try UDP first and fall back to TCP.</Notice>
 				</div>
 				<Checkbox label="Enabled" checked={enabled} onChange={setEnabled} />
-				<Notice>The address is stored encrypted on the server and never shown again. Prefer an H.264 stream without B-frames, such as a substream of the camera; video is relayed as the camera sends it, never transcoded.</Notice>
+				<Notice>The address is stored encrypted and never shown again; prefer an H.264 substream without B-frames, since video is relayed as sent, never transcoded.</Notice>
 				{error && <Notice error>{formatSentence(error)}</Notice>}
 				<ModalActions>
 					{camera && (

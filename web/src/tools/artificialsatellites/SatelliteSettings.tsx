@@ -81,10 +81,7 @@ export function SatelliteSettings({ open, onClose, timeZone }: SatelliteSettings
 	return (
 		<Modal open={open} onClose={onClose} title="CelesTrak Groups" className="max-w-3xl" fit>
 			<div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
-				<Notice>
-					Groups are downloaded from CelesTrak when you ask, and those marked Automatic also when the server starts and every 6 hours. Each group is downloaded at most once per update of its data (every 2 hours), and never by opening the Sky or this tool. Large groups take longer and their catalog data is not
-					downloaded with them.
-				</Notice>
+				<Notice>Groups download from CelesTrak when you ask, and Automatic ones also at server start and every 6 hours, at most once per update of their data.</Notice>
 				{!snapshot && <Notice>Reading the catalog sources…</Notice>}
 				{snapshot && (
 					<ul className="m-0 flex list-none flex-col p-0">

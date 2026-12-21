@@ -367,7 +367,7 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 				) : (
 					!capabilities.canSetTemperature && <Notice>The camera reports its temperature but cannot set one: groups stay uncontrolled and the readings are recorded.</Notice>
 				)}
-				<Notice>A group with a target starts once the sensor reports it within the tolerance for the hold time, and the session fails if that takes longer than the timeout, counted from when the ramp reached the target. The cooler stays as the session leaves it: it is never switched off or warmed.</Notice>
+				<Notice>A group starts once the sensor holds its target within the tolerance for the hold time, and the session fails past the timeout; the cooler is never turned off.</Notice>
 			</CollapsibleSection>
 			<CollapsibleSection id="images.dark-library-wizard.output" title="Output & Quality" summary={`${settings.directory ?? 'Default directory'} · ${counted(settings.maximumRejections, 'rejection')}${settings.generateMasters ? ' · masters' : ''}`} defaultOpen={false}>
 				<div className="flex items-end gap-1">
@@ -376,7 +376,7 @@ export function DarkLibraryWizardSections({ device, availability, wheel, flatPan
 				</div>
 				<NumberInput label="Rejections per group" value={settings.maximumRejections} min={0} max={DARK_LIBRARY_WIZARD_MAXIMUM_REJECTIONS} disabled={locked} onChange={(maximumRejections) => update({ maximumRejections })} />
 				<Checkbox label="Generate masters after acquisition" checked={settings.generateMasters === true} disabled={locked} onChange={(generateMasters) => update({ generateMasters: generateMasters || undefined })} />
-				<Notice>Frames are saved raw in darks/, named by date, camera, exposure, and temperature, never replacing a file. Rejected frames are kept in darks/rejected and do not count; the session fails when a group rejects more than this.</Notice>
+				<Notice>Frames are saved raw in darks/, never replacing a file; rejected ones go to darks/rejected, and a group rejecting more than this fails the session.</Notice>
 			</CollapsibleSection>
 			<CameraAcquisitionSection
 				id="images.dark-library-wizard.acquisition"

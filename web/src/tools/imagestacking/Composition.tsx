@@ -238,9 +238,7 @@ export function CompositionView({ projectId }: { readonly projectId: string }) {
 					)}
 				</div>
 			)}
-			<Notice className="max-w-prose">
-				Each channel is the weighted mean of its masters after their gain. A luminance master replaces the luminance of the mix by its weight and keeps the color ratios. The composite stays linear and is cropped to the pixels every master covers; the preview alone is stretched.
-			</Notice>
+			<Notice className="max-w-prose">Each channel is the weighted mean of its masters after their gain; the composite stays linear, cropped to the pixels every master covers.</Notice>
 			{validation?.issues.map((issue) => (
 				<Notice key={`${issue.code}:${issue.message}`} error={issue.severity === 'blocker'}>
 					{issue.message}

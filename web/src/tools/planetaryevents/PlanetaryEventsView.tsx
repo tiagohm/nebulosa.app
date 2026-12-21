@@ -195,10 +195,7 @@ export function PlanetaryEvents() {
 			<CollapsibleSection id="planetaryEvents.ephemeris" title="Ephemeris" summary={sourceName(signature)} defaultOpen={false}>
 				<Notice>{describeSource(signature) ?? 'Not computed yet.'}</Notice>
 				<Notice>Local only: the SPICE kernels you installed or the VSOP87E theory, never JPL Horizons. Model version {signature?.modelVersion ?? MISSING}.</Notice>
-				<Notice>
-					Events are geocentric apparent (light time, aberration, solar deflection) on the true ecliptic of date; conjunctions, oppositions, and quadratures are defined by ecliptic longitude, an appulse by the least separation, the closest approach by the geometric distance. Times are refined far below a
-					second, but shown to the minute: VSOP87E and the kernels can differ by seconds to minutes.
-				</Notice>
+				<Notice>Geocentric apparent events on the true ecliptic of date, shown to the minute: VSOP87E and the kernels can differ by seconds to minutes.</Notice>
 				<Notice>The site never changes an event's time; it only says when its planets can be watched.</Notice>
 				<Button variant="secondary" onClick={() => openKernelLibrary()}>
 					Manage Kernels

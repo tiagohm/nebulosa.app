@@ -135,7 +135,7 @@ export function Calculate({ bodies, kernels, names }: CalculateProps) {
 							{busy ? 'Computing…' : 'Compute'}
 						</Button>
 					</div>
-					<Notice className="max-w-3xl">Geometric state in the J2000 (ICRF) axes, without light time, aberration, or deflection. A source segment is evaluated whatever segment the ephemeris would select, and joined to the center through the selection.</Notice>
+					<Notice className="max-w-3xl">Geometric state in the J2000 (ICRF) axes, without light time, aberration, or deflection, of the source segment joined to the center through the selection.</Notice>
 					{error && <Notice error>{formatSentence(error)}</Notice>}
 				</form>
 			</LibrarySection>

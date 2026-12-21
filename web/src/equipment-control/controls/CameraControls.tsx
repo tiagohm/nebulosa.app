@@ -95,7 +95,7 @@ export function CameraControls({ device }: InterfaceProps) {
 						</>
 					)}
 					{capturing && !cooling && <Notice>Cooling changes wait until the exposure ends, so the frame stays calibratable.</Notice>}
-					{coolable && <Notice>Cool ramps the setpoint to the target and holds the camera until the sensor stays within the tolerance for the hold time; no exposure starts meanwhile. Warm up ramps it to the warm target and then switches the cooler off.</Notice>}
+					{coolable && <Notice>Cool ramps the setpoint and holds exposures until the sensor stays within the tolerance for the hold time; Warm up ramps up, then switches the cooler off.</Notice>}
 					{camera.canSetTemperature && !coolable && <Notice>The sensor reaches the target over minutes; the temperature in the header is the one it reports.</Notice>}
 				</PanelSection>
 			)}

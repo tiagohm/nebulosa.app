@@ -91,7 +91,7 @@ export function ElementsImport({ onShowKernel }: ElementsImportProps) {
 
 	return (
 		<LibrarySection title="Asteroid elements from the MPC">
-			<Notice className="max-w-3xl">MPC 1-line (MPCORB) elements of an MPC list or a file; only numbered asteroids are imported. The marked ones are integrated by this server into one kernel over the planetary kernels of the library.</Notice>
+			<Notice className="max-w-3xl">Numbered asteroids of an MPC 1-line (MPCORB) list or file, integrated by this server into one kernel over the planetary kernels of the library.</Notice>
 			<div className="flex flex-wrap items-end gap-2">
 				<SegmentedControl label="Source" options={SOURCES} value={source} format={(e) => SOURCE_NAMES[e]} onChange={setSource} />
 				{source === 'list' ? (

@@ -3,6 +3,7 @@ import type { CaptureSession, GuidingSessionSummary, OperationKind, OperationRec
 import { deg } from 'nebulosa/src/math/units/angle'
 import { newControlRuntime } from '../../equipment-control/control'
 import { domeSlavingKey } from '../../equipment-control/domeslaving'
+import { mountStateWord } from '../../equipment-control/lexicon'
 import {
 	absentChip,
 	activeCapture,
@@ -240,8 +241,9 @@ describe('device chips', () => {
 		expect(mountChip({ ...mount, parking: true, homing: true }).text).toBe('Parking')
 	})
 
-	test('a still mount shows parked, then tracking, then idle', () => {
-		expect(mountChip(mount).text).toBe('Idle')
+	test('a still mount shows parked, then tracking, then not tracking, the word Equipment Control uses', () => {
+		expect(mountChip(mount)).toMatchObject({ text: 'Not tracking', tone: 'idle', state: 'Not tracking' })
+		expect(mountChip(mount).state).toBe(mountStateWord(mount))
 		expect(mountChip({ ...mount, tracking: true }).text).toBe('Tracking')
 		expect(mountChip({ ...mount, parked: true, tracking: true }).text).toBe('Parked')
 		expect(mountChip(undefined).moving).toBe(false)

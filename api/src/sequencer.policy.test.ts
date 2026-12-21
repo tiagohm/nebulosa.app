@@ -539,13 +539,15 @@ describe('Auto Focus on a rise of the HFD', () => {
 	const rise = { percent: 15, frames: 5 }
 	const plan = samplePlan({ settings: { ...SAMPLE_SETTINGS, capture: { ...SAMPLE_SETTINGS.capture, measure: true } }, triggers: { autoFocus: { afterHfdIncrease: rise, afterFlip: false, firstUseOfEachFilter: false }, meridianFlip: false, restoreGuiding: false, dither: false } })
 	const block = sampleBlock()
-	// Light frames through L, one a minute from `from`, of the HFDs given, each over 20 stars.
-	const lights = (hfds: readonly number[], patch: Partial<SequencerHfdSample> = {}, from = 0): SequencerHfdSample[] => hfds.map((hfd, i) => ({ time: from + i * 60_000, filter: 'L', binning: 1, hfd, stars: 20, ...patch }))
+	// Window of the block's frames of the sample target.
+	const window = { targetId: 'target', filter: 'L', binning: 1 }
+	// Light frames of the sample target through L, one a minute from `from`, of the HFDs given, each over 20 stars.
+	const lights = (hfds: readonly number[], patch: Partial<SequencerHfdSample> = {}, from = 0): SequencerHfdSample[] => hfds.map((hfd, i) => ({ time: from + i * 60_000, targetId: 'target', filter: 'L', binning: 1, hfd, stars: 20, ...patch }))
 
 	test('is not due before twice the frames of a median were measured', () => {
 		const state = imaging(plan)
-		expect(hfdTrend(lights([2, 2, 2, 2]), block, 5)).toEqual({ measured: 4 })
-		expect(hfdTrend(lights([2, 2, 2, 2, 2, 3, 3, 3, 3]), block, 5)).toEqual({ baseline: 2, measured: 9 })
+		expect(hfdTrend(lights([2, 2, 2, 2]), window, 5)).toEqual({ measured: 4 })
+		expect(hfdTrend(lights([2, 2, 2, 2, 2, 3, 3, 3, 3]), window, 5)).toEqual({ baseline: 2, measured: 9 })
 		expect(autoFocusDue(plan, state, facts({ hfd: lights([2, 2, 2, 2, 2, 3, 3, 3, 3]) }), block)).toBeUndefined()
 		expect(autoFocusDue(plan, state, facts({ hfd: lights([2, 2, 2, 2, 2, 3, 3, 3, 3, 3]) }), block)).toEqual({ reason: 'The HFD rose 50 %, from 2.00 to 3.00 px' })
 	})
@@ -565,12 +567,19 @@ describe('Auto Focus on a rise of the HFD', () => {
 		expect(autoFocusDue(plan, state, facts({ hfd: alternating }), block)).toBeUndefined()
 		expect(autoFocusDue(plan, state, facts({ hfd: alternating }), sampleBlock({ filter: 'R' }))).toBeUndefined()
 		// A binning of 2 starts a window of its own.
-		expect(hfdTrend([...lights([2, 2, 2, 2, 2]), ...lights([4, 4, 4, 4, 4], { binning: 2 }, 300_000)], block, 5)).toEqual({ baseline: 2, measured: 5 })
+		expect(hfdTrend([...lights([2, 2, 2, 2, 2]), ...lights([4, 4, 4, 4, 4], { binning: 2 }, 300_000)], window, 5)).toEqual({ baseline: 2, measured: 5 })
+	})
+
+	test('each target has its own window, so another star field or altitude never trips it', () => {
+		// The frames of a target imaged before, sharper, are not the baseline of the target imaged now.
+		const samples = [...lights([2, 2, 2, 2, 2], { targetId: 'second' }), ...lights([2.6, 2.6, 2.6, 2.6, 2.6], {}, 300_000)]
+		expect(hfdTrend(samples, window, 5)).toEqual({ baseline: 2.6, measured: 5 })
+		expect(autoFocusDue(plan, imaging(plan), facts({ hfd: samples }), block)).toBeUndefined()
 	})
 
 	test('frames not measured, or measured over fewer than 3 stars, do not count', () => {
-		const cloudy = [...lights([2, 2, 2, 2, 2]), ...lights([3, 3, 3, 3, 3], { stars: 2 }, 300_000), { time: 600_000, filter: 'L', binning: 1, stars: 0 }]
-		expect(hfdTrend(cloudy, block, 5)).toEqual({ baseline: 2, measured: 5 })
+		const cloudy = [...lights([2, 2, 2, 2, 2]), ...lights([3, 3, 3, 3, 3], { stars: 2 }, 300_000), { time: 600_000, targetId: 'target', filter: 'L', binning: 1, stars: 0 }]
+		expect(hfdTrend(cloudy, window, 5)).toEqual({ baseline: 2, measured: 5 })
 		expect(autoFocusDue(plan, imaging(plan), facts({ hfd: cloudy }), block)).toBeUndefined()
 	})
 
@@ -583,7 +592,7 @@ describe('Auto Focus on a rise of the HFD', () => {
 		expect(state.autoFocus.focusedAt).toBe(600_000)
 		// After it, the stars are smaller; the frames before it no longer count.
 		const after = [...before, ...lights([2.1, 2.1, 2.1, 2.1, 2.1, 2.1, 2.1, 2.1, 2.1], {}, 660_000)]
-		expect(hfdTrend(after, block, 5, state.autoFocus.focusedAt)).toEqual({ baseline: 2.1, measured: 9 })
+		expect(hfdTrend(after, window, 5, state.autoFocus.focusedAt)).toEqual({ baseline: 2.1, measured: 9 })
 		expect(autoFocusDue(plan, state, facts({ now: 1_200_000, hfd: after }), block)).toBeUndefined()
 	})
 

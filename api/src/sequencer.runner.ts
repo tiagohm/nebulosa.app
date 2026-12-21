@@ -240,9 +240,12 @@ export class SequencerRun implements DeviceContext {
 	#draining?: Promise<void>
 	// Guiding session of the run, admitted at the first target that guides.
 	#guidingSessionId?: string
-	// Light frames the run saved, by frame id, with the filter and binning of their block, which the HFD criterion of Auto
-	// Focus reads their measurements for.
-	readonly #lights = new Map<string, { readonly filter?: string; readonly binning: number }>()
+	// Light frames the run saved and Frame Metrics did not measure yet, by frame id, with their target and the filter and
+	// binning of their block, which the HFD criterion of Auto Focus reads their measurements for.
+	readonly #lights = new Map<string, Omit<SequencerHfdSample, 'time' | 'hfd' | 'stars'>>()
+	// Light frames of the run Frame Metrics measured, by frame id, in the order measured, since the last Auto Focus: kept by
+	// the run, since Frame Metrics keeps only the latest frames of a camera.
+	readonly #measured = new Map<string, SequencerHfdSample>()
 	// Dither plan of the current target.
 	#dither?: { readonly targetId: string; readonly plan: CaptureDitherPlan }
 	readonly #unwatch: VoidFunction
@@ -444,17 +447,22 @@ export class SequencerRun implements DeviceContext {
 		}
 	}
 
-	// Returns the light frames of the run Frame Metrics measured, oldest first, with the filter and binning of their block.
+	// Returns the light frames of the run Frame Metrics measured since the last Auto Focus, in the order measured, with
+	// their target and the filter and binning of their block: those Frame Metrics measured since the last call join the
+	// ones the run kept, and those exposed before the last Auto Focus are let go.
 	#hfdSamples(): SequencerHfdSample[] {
 		const { camera } = this.input.devices
-		const samples: SequencerHfdSample[] = []
 
 		for (const sample of this.services.frameMetrics.samples(camera.connectionId, camera.deviceId)) {
 			const light = this.#lights.get(sample.frameId)
-			if (light) samples.push({ time: sample.time, ...(light.filter !== undefined && { filter: light.filter }), binning: light.binning, ...(sample.metrics.hfd !== undefined && { hfd: sample.metrics.hfd }), stars: sample.metrics.stars })
+			if (!light) continue
+			this.#lights.delete(sample.frameId)
+			this.#measured.set(sample.frameId, { ...light, time: sample.time, ...(sample.metrics.hfd !== undefined && { hfd: sample.metrics.hfd }), stars: sample.metrics.stars })
 		}
 
-		return samples
+		const since = this.#state.autoFocus.focusedAt
+		if (since !== undefined) for (const [frameId, sample] of this.#measured) if (sample.time < since) this.#measured.delete(frameId)
+		return this.#measured.values().toArray()
 	}
 
 	// Device of the run, by role; undefined when absent.
@@ -954,7 +962,7 @@ export class SequencerRun implements DeviceContext {
 		if (session.saved < 1) return failure(session.error ?? `The frame was not saved (${session.phase})`, session.reason)
 
 		const frameId = `${session.sessionId}:1`
-		this.#lights.set(frameId, { ...(block.filter !== undefined && { filter: block.filter }), binning: block.binning })
+		this.#lights.set(frameId, { targetId: target.id, ...(block.filter !== undefined && { filter: block.filter }), binning: block.binning })
 		const progress = this.plans.recordFrame({ runId: this.runId, planId: plan.id, frameId, targetId: target.id, block })
 		if (progress) this.publish({ type: 'sequencer:progress', planId: plan.id, runId: this.runId, progress: this.progress(plan.id) })
 		return { ok: true, seconds: (this.now() - started) / 1000 }

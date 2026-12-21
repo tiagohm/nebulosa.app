@@ -125,8 +125,8 @@ export interface SequencerFacts {
 	readonly guiding: SequencerGuidingFacts
 	// Meridian flip of the mount; absent when the plan does not flip.
 	readonly flip?: SequencerFlipFacts
-	// Light frames of the run Frame Metrics measured, oldest first; absent or empty when none was, or the plan has no HFD
-	// criterion of Auto Focus.
+	// Light frames of the run Frame Metrics measured since the last Auto Focus at least, oldest first, however many; absent or
+	// empty when none was, or the plan has no HFD criterion of Auto Focus.
 	readonly hfd?: readonly SequencerHfdSample[]
 }
 
@@ -134,6 +134,8 @@ export interface SequencerFacts {
 export interface SequencerHfdSample {
 	// Instant its exposure was commanded, Unix milliseconds.
 	readonly time: number
+	// Id of the target it was taken of.
+	readonly targetId: string
 	// Name of the filter of its block; absent without a wheel.
 	readonly filter?: string
 	// Square binning of its block, >= 1.
@@ -380,7 +382,7 @@ export function forecast(plan: SequencerPlan, state: SequencerRunState, facts: S
 		const rise = triggers.afterHfdIncrease
 
 		if (rise !== undefined && plan.settings.capture.measure) {
-			const { baseline, current } = hfdTrend(facts.hfd ?? [], block, rise.frames, state.autoFocus.focusedAt)
+			const { baseline, current } = hfdTrend(facts.hfd ?? [], { targetId: target.id, filter: block.filter, binning: block.binning }, rise.frames, state.autoFocus.focusedAt)
 			events.push({ kind: 'autoFocus', trigger: 'hfd', percent: rise.percent, over: rise.frames, ...(baseline !== undefined && { baseline }), ...(current !== undefined && { current }) })
 		}
 	}
@@ -469,7 +471,16 @@ export function frameOverhead(state: Pick<SequencerRunState, 'overheads'>) {
 // such as through clouds, the frame does not count and the criterion waits.
 export const HFD_MINIMUM_STARS = 3
 
-// Medians the HFD criterion of Auto Focus compares for a filter and binning, in pixels: of the first frames measured
+// Frames the HFD criterion of Auto Focus compares with each other: those of one target, through one filter and binning.
+export interface HfdWindow {
+	readonly targetId: string
+	// Name of the filter; absent without a wheel.
+	readonly filter?: string
+	// Square binning, >= 1.
+	readonly binning: number
+}
+
+// Medians the HFD criterion of Auto Focus compares for a window (HfdWindow), in pixels: of the first frames measured
 // through them since the last Auto Focus (baseline), and of the latest ones (current), each over frames of the trigger.
 // Each is absent until it has its frames, the current one until 2 × frames were measured, so the two never share a frame.
 export interface HfdTrend {
@@ -479,14 +490,14 @@ export interface HfdTrend {
 	readonly measured: number
 }
 
-// Returns the HFD trend of the frames of samples through the filter and binning of block, taken from since (Unix ms, the
-// end of the last Auto Focus; absent counts every frame of the run), over frames frames per median; those with an HFD
-// measured over at least HFD_MINIMUM_STARS stars count. Each filter and binning has a window of its own, so a filter's own
-// focus offset, or the larger stars of another binning, never move it.
-export function hfdTrend(samples: readonly SequencerHfdSample[], block: Pick<SequencerBlock, 'filter' | 'binning'>, frames: number, since?: number): HfdTrend {
+// Returns the HFD trend of the frames of samples of a window, taken from since (Unix ms, the end of the last Auto Focus;
+// absent counts every frame of the run), over frames frames per median; those with an HFD measured over at least
+// HFD_MINIMUM_STARS stars count. Each target, filter, and binning has a window of its own, so another star field and
+// altitude, a filter's own focus offset, or the larger stars of another binning, never move it.
+export function hfdTrend(samples: readonly SequencerHfdSample[], window: HfdWindow, frames: number, since?: number): HfdTrend {
 	const values: number[] = []
 	for (const sample of samples) {
-		if (sample.hfd === undefined || sample.stars < HFD_MINIMUM_STARS || sample.binning !== block.binning || !sameFilter(sample.filter, block.filter)) continue
+		if (sample.hfd === undefined || sample.stars < HFD_MINIMUM_STARS || sample.targetId !== window.targetId || sample.binning !== window.binning || !sameFilter(sample.filter, window.filter)) continue
 		if (since === undefined || sample.time >= since) values.push(sample.hfd)
 	}
 	// Each slice is a copy, which the selection rearranges.
@@ -498,8 +509,8 @@ export function hfdTrend(samples: readonly SequencerHfdSample[], block: Pick<Seq
 // Returns why Auto Focus is due before a frame of block, with the filter it focuses through, or undefined. With focus
 // offsets it runs through the focus filter of the settings and the criteria count from the last Auto Focus; without
 // them and with firstUseOfEachFilter, the first use of each filter focuses through it, and the time and temperature
-// criteria count from the last Auto Focus through that filter. The HFD criterion compares the frames of the filter and
-// binning of block since the last Auto Focus of the run (hfdTrend).
+// criteria count from the last Auto Focus through that filter. The HFD criterion compares the frames of the current
+// target through the filter and binning of block since the last Auto Focus of the run (hfdTrend).
 export function autoFocusDue(plan: SequencerPlan, state: SequencerRunState, facts: SequencerFacts, block: SequencerBlock): { readonly filter?: string; readonly reason: string } | undefined {
 	const { equipment, now, temperature } = facts
 	if (!equipment.focuser) return undefined
@@ -520,8 +531,10 @@ export function autoFocusDue(plan: SequencerPlan, state: SequencerRunState, fact
 
 	const rise = triggers.afterHfdIncrease
 
-	if (rise !== undefined && facts.hfd !== undefined) {
-		const { baseline, current } = hfdTrend(facts.hfd, block, rise.frames, state.autoFocus.focusedAt)
+	const targetId = enabledTargets(plan)[state.targetIndex]?.id
+
+	if (rise !== undefined && facts.hfd !== undefined && targetId !== undefined) {
+		const { baseline, current } = hfdTrend(facts.hfd, { targetId, filter: block.filter, binning: block.binning }, rise.frames, state.autoFocus.focusedAt)
 		if (baseline !== undefined && current !== undefined && current > baseline * (1 + rise.percent / 100)) return { filter, reason: `The HFD rose ${Math.round((current / baseline - 1) * 100)} %, from ${baseline.toFixed(2)} to ${current.toFixed(2)} px` }
 	}
 

@@ -5,7 +5,7 @@ import { useProfileConnections } from '../connection/useProfileConnections'
 import { openEquipmentSetup, roleStatus } from '../equipment/equipment'
 import { ROLES } from '../equipment/roles'
 import { useClosedEquipment, useRoleDevice, useWatchedDevices } from '../equipment/useEquipment'
-import { formatCount, formatList, formatTemperature } from '../format'
+import { formatList, formatTemperature } from '../format'
 import { useActiveSite } from '../location/useLocation'
 import { activeProfile, activeSetup, profileState } from '../profile/profile'
 import { navigate, routeState, toolRoute } from '../shell/route'
@@ -13,13 +13,14 @@ import { useEquipmentAlerts } from '../shell/statusbar/useEquipmentAlerts'
 import { safetyAnchor, safetyHeadline, safetyState, setupSafetyArm } from '../tools/safety/safety'
 import { useNow } from '../useNow'
 import { controlRuntime, watchedDeviceState } from './control'
-import { devicesReadiness, type ReadinessTone } from './rigreadiness'
+import { attentionReadiness, devicesReadiness, type ReadinessTone } from './rigreadiness'
 
 // Readiness strip of the Overview of Equipment: whether the rig of the active profile is ready, one item for each thing
 // a night needs, in words, each opening the screen that fixes it. The observing site, the profile's connections, the
 // devices of its setup that are connected, the cooling of the Main Camera when it has a cooler, what asks for attention
-// (the failures and warnings the status bar lists), and Safety. It is a view: it connects, cools, and arms nothing. What
-// it says of the devices is the rule of rigreadiness.ts.
+// (the failures and warnings the status bar lists, naming their devices and opening the first of them), and Safety. It
+// is a view: it connects, cools, and arms nothing. What it says of the devices and of the attention is the rule of
+// rigreadiness.ts.
 
 // Colour of the dot of each tone; the words of the item always say it too.
 const TONE_DOTS: Readonly<Record<ReadinessTone, string>> = { ok: 'bg-success', warning: 'bg-warning', danger: 'bg-danger', muted: 'bg-ink-300' }
@@ -34,6 +35,8 @@ interface ReadinessItem {
 	readonly tone: ReadinessTone
 	// Name of the screen it opens, its tooltip.
 	readonly fix: string
+	// Lines of the tooltip before the screen it opens, such as each failure; absent for none.
+	readonly details?: readonly string[]
 	// Opens the screen that fixes it.
 	readonly open: () => void
 }
@@ -54,7 +57,7 @@ export function ReadinessStrip() {
 	const now = useNow(arm?.state === 'unsafePending' || arm?.state === 'recovering')
 	const cameraState = watchedDeviceState(control, 'camera', camera)
 	const [headline, safetyTone] = safetyHeadline(arm, now)
-	const attention = alerts.errors.length + alerts.warnings.length
+	const attention = attentionReadiness(alerts.errors, alerts.warnings)
 	const open = status === 'connected' || status === 'partial'
 	const rig = devicesReadiness(
 		ROLES.map(({ role }) => roleStatus(setup, role, devices, closed)),
@@ -95,13 +98,11 @@ export function ReadinessStrip() {
 	items.push(
 		{
 			label: 'Attention',
-			text:
-				attention === 0
-					? 'Nothing'
-					: [alerts.errors.length > 0 && `${formatCount(alerts.errors.length)} ${alerts.errors.length === 1 ? 'failure' : 'failures'}`, alerts.warnings.length > 0 && `${formatCount(alerts.warnings.length)} ${alerts.warnings.length === 1 ? 'warning' : 'warnings'}`].filter((part) => part !== false).join(' · '),
-			tone: alerts.errors.length > 0 ? 'danger' : alerts.warnings.length > 0 ? 'warning' : 'ok',
-			fix: 'Open Devices',
-			open: () => navigate(routeState, { workspace: 'equipment', tab: 'devices' }),
+			text: attention.text,
+			tone: attention.tone,
+			fix: attention.deviceName ? `Open ${attention.deviceName}` : 'Open Devices',
+			details: attention.details,
+			open: () => navigate(routeState, { workspace: 'equipment', tab: 'devices', device: attention.deviceId }),
 		},
 		{ label: 'Safety', text: headline, tone: safetyTone === 'danger' ? 'danger' : safetyTone === 'warning' ? 'warning' : safetyTone === 'success' ? 'ok' : 'muted', fix: 'Open Safety', open: () => navigate(routeState, toolRoute('safety')) },
 	)
@@ -112,7 +113,7 @@ export function ReadinessStrip() {
 				<button
 					key={item.label}
 					type="button"
-					title={item.fix}
+					title={item.details?.length ? `${item.details.join('\n')}\n· ${item.fix}` : item.fix}
 					onClick={item.open}
 					className="flex min-w-0 cursor-pointer items-center gap-2 rounded-sm border-0 bg-transparent px-1.5 py-1 text-left text-sm leading-5 transition-colors duration-150 hover:bg-base-300/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none"
 				>

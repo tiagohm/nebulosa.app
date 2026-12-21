@@ -348,13 +348,24 @@ test('equipment last seen through a closed connection of the profile is expected
 
 describe('site sync on connect', () => {
 	test('it is saved by its own route, and turning it off sends no setting', async () => {
-		const { sent, request } = recorder(() => Response.json({}))
-		expect(await saveSiteSync('eq/1', { siteId: 'home', clock: true }, 3, request)).toBeUndefined()
-		expect(await saveSiteSync('eq/1', undefined, 4, request)).toBeUndefined()
+		const state = proxy<InventoryState>({ equipment: [], devices: {}, loaded: true })
+		const { sent, request } = recorder(() => Response.json(equipment('eq/1', { kind: 'mount', revision: 4 })))
+		expect(await saveSiteSync('eq/1', { siteId: 'home', clock: true }, 3, request, state)).toBeUndefined()
+		expect(await saveSiteSync('eq/1', undefined, 4, request, state)).toBeUndefined()
 		expect(sent).toEqual([
 			{ url: '/api/equipment/eq%2F1/site-sync', method: 'PUT', body: { siteSync: { siteId: 'home', clock: true }, revision: 3 } },
 			{ url: '/api/equipment/eq%2F1/site-sync', method: 'PUT', body: { revision: 4 } },
 		])
+	})
+
+	test('the record saved is applied at once, and a late event of an earlier revision never undoes it', async () => {
+		const state = proxy<InventoryState>({ equipment: [equipment('m', { kind: 'mount', revision: 1 })], devices: {}, loaded: true })
+		const saved = equipment('m', { kind: 'mount', revision: 2, siteSync: { siteId: 'home', clock: false } })
+		const { request } = recorder(() => Response.json(saved))
+		expect(await saveSiteSync('m', { siteId: 'home', clock: false }, 1, request, state)).toBeUndefined()
+		expect(state.equipment[0].revision).toBe(2)
+		handleInventoryEvent(state, { type: 'equipment:updated', equipment: equipment('m', { kind: 'mount', revision: 1 }) })
+		expect(state.equipment[0]).toEqual(saved)
 	})
 
 	test('its words name the site, with the clock when sent, and the mounts sending a site are named for its deletion', () => {

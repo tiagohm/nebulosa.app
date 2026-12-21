@@ -58,6 +58,9 @@ test('the request takes the camera settings without the exposure, the slot alway
 	const cover = { connectionId: 'c', deviceId: 'cv' }
 	const assigned = flatWizardRequest(settings, exposure, { wheel, panel, cover }, {})
 	expect(assigned).toMatchObject({ wheel, panel, cover, filters: [{ slot: 2, brightness: 80 }] })
+	// The focal length of the setup is sent only when known, so the flats record the optics the lights do.
+	expect('focalLength' in assigned).toBeFalse()
+	expect(flatWizardRequest(settings, exposure, { focalLength: 530 }, {}).focalLength).toBe(530)
 })
 
 test('an assigned device that cannot be used, or an incomplete form, blocks the start', () => {

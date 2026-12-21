@@ -175,6 +175,10 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 	const filterOptions = acquisitionFilterOptions(wheelSlots, darkSlot)
 	const focusOffsets = filterOffered ? setupFocusOffsets(profile, wheelSlots) : undefined
 	const focuserAvailability = focuser && focuser.status !== 'notSelected' ? roleAvailability('FOCUSER', focuser, operations) : undefined
+	// Filter the form keeps, which stays a choice while the wheel names it otherwise or reports no slots, so the form shows
+	// what it keeps and can always go back to the current filter: a wheel that is away never keeps a capture from starting.
+	const keptFilter = settings.filter
+	const filterChoices = [CURRENT_FILTER, ...filterOptions, ...(keptFilter !== undefined && !filterOptions.some((name) => sameFilterName(name, keptFilter)) ? [keptFilter] : [])]
 	const filter = filterOffered ? resolveAcquisitionFilter({ filter: settings.filter, wheel: wheelSlots, position: wheelSlots?.position, dark: darkSlot, wheelAvailability, focus: focusOffsets, focuserAvailability }) : {}
 
 	// Updates fields of the camera's Camera Acquisition form.
@@ -211,7 +215,7 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 	const xisf = capabilities?.transferFormats.includes('XISF') === true
 	// Why a new capture cannot start: the camera is not ready, the dither it should do cannot be done, the dark filter it
 	// should go through cannot be used, or the filter of the form cannot be changed to.
-	const blocker = availability.status !== 'ready' ? availability.message : (dither.blocker ?? (darkBlocker ? `${formatSentence(darkBlocker)} Uncheck Use dark filter to capture without it.` : filter.blocker))
+	const blocker = availability.status !== 'ready' ? availability.message : (dither.blocker ?? (darkBlocker ? `${formatSentence(darkBlocker)} Uncheck Use dark filter to capture without it.` : filter.blocker && `${filter.blocker} Choose Current filter to capture with the wheel as it is.`))
 	// A single exposure never dithers, so the Dithering section is left out for it.
 	const dithers = (running && session ? session.request.exposureMode : settings.exposureMode) !== 'single'
 
@@ -232,10 +236,10 @@ export function CameraAcquisitionSections({ device, availability, settings: came
 				{filterOffered && (
 					<Select
 						label="Filter"
-						options={[CURRENT_FILTER, ...filterOptions, ...(settings.filter !== undefined && !filterOptions.some((name) => sameFilterName(name, settings.filter!)) ? [settings.filter] : [])]}
-						value={settings.filter ?? CURRENT_FILTER}
+						options={filterChoices}
+						value={keptFilter ?? CURRENT_FILTER}
 						format={(name) => (name !== CURRENT_FILTER ? name : wheelSlots ? `Current filter (${filterSlotName(wheelSlots, wheelSlots.position)})` : 'Current filter')}
-						disabled={locked || !wheelSlots}
+						disabled={locked || (!wheelSlots && keptFilter === undefined)}
 						title={wheelSlots ? 'The capture changes the wheel to this filter before its first frame, with the focus offsets of the setup; choosing it moves nothing' : wheelAvailability.status !== 'ready' ? wheelAvailability.message : 'The Filter Wheel does not report its slots.'}
 						onChange={(name) => update({ filter: name === CURRENT_FILTER ? undefined : name })}
 					/>

@@ -1,5 +1,5 @@
-import type { Camera, Wheel } from 'nebulosa/src/devices/indi/device'
-import { type OperationResult, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
+import type { Camera, Focuser, Wheel } from 'nebulosa/src/devices/indi/device'
+import { failedOperationResult, type OperationResult, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { type ResourceReservation, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { settleOnAbort } from 'nebulosa/src/observation/guiding/ditherer'
 import { type ClientResolver, type CommandErrorCode, type CommandRefusal, type DeviceContext, refusal, resolveConnected } from './commands'
@@ -13,7 +13,8 @@ import { type OperationDevice, type OperationProgressReporter, type OperationReg
 // with the name it saw, and a wheel that names the slot otherwise refuses the capture before anything moves. The change
 // runs once, as one filter change of the changer shared with the wheel commands (focusoffsets.ts): a target outside the
 // travel of the focuser refuses the capture, and a change that fails ends it before any exposure. A wheel already at the
-// slot moves nothing.
+// slot moves nothing. Whether the focuser takes part is decided from the slot the wheel stands at when the change starts,
+// not when the capture was admitted, since a tool the capture ran under, or lent the wheel to, may have moved it since.
 //
 // The wheel is reserved in the arbiter from the admission to the end of the capture (unless the caller's invocation
 // already reserves it), so no other filter change interleaves with its frames, and is lent with the camera to a tool that
@@ -72,9 +73,10 @@ export interface CaptureFilterPlan {
 	// report, which receives its steps, is the one of the first call. An abort of signal resolves at once while the wheel
 	// goes on, which finish waits for. Never rejects.
 	readonly enter: (signal: AbortSignal, report: OperationProgressReporter) => Promise<OperationResult<void>>
-	// Waits for a change in flight and gives back the reservation, leaving the wheel where it stands. Idempotent; never
-	// rejects.
-	readonly finish: () => Promise<void>
+	// Waits for a change in flight and gives back the reservation, leaving the wheel where it stands, and resolves how the
+	// change ended, which a capture interrupted while it ran never learned from enter; undefined when it never started.
+	// Idempotent; never rejects.
+	readonly finish: () => Promise<OperationResult<void> | undefined>
 	// Lends what the capture reserved to another reservation, at once, while the capture is paused between two frames;
 	// nothing is lent when the caller's invocation reserves the wheel. Refused while the change holds the wheel.
 	readonly lend: (to: ResourceReservation) => CaptureFilterLending
@@ -122,22 +124,24 @@ export class CaptureFilters implements DeviceContext {
 		// The capture holds the camera's hardware for its whole life, so a device of that hardware could only move inside it.
 		if (wheelKey === resourceKey(camera)) return refusal(`${wheel.name} is built into the camera, so a capture cannot change its filter; change it in Equipment first`, 422, 'unsupported')
 
-		// The focuser takes part only when the change moves it: a known, non-zero offset from the filter in place.
-		let focus: ResolvedFocusOffsets | undefined
-
-		if (request.focus && focusOffsetDelta(request.focus.offsets, wheel.position, slot)) {
+		// Resolves the focus offsets of a change from the slot the wheel stands at now, or why they cannot be applied. The
+		// focuser takes part only when the change moves it: a known, non-zero offset from the filter in place.
+		const resolveFocus = (): { readonly ok: true; readonly focus?: ResolvedFocusOffsets } | CommandRefusal => {
+			if (!request.focus || !focusOffsetDelta(request.focus.offsets, wheel.position, slot)) return { ok: true }
 			const found = resolveConnected(this, request.focus.focuser.connectionId, 'focuser', request.focus.focuser.deviceId, 'Focuser')
 			if (!found.ok) return found
 			const focuser = found.device
 			if (!focuser.canAbsoluteMove) return refusal(`${focuser.name} cannot move to a position, which a focus offset needs`, 422, 'unsupported')
 			if (resourceKey(focuser) === resourceKey(camera)) return refusal(`${focuser.name} is built into the camera, so a capture cannot apply a focus offset; change the filter in Equipment first`, 422, 'unsupported')
-			focus = { focuser, offsets: request.focus.offsets }
+			const focus = { focuser, offsets: request.focus.offsets }
 			const unreachable = this.changer.check(wheel, slot, focus)
-			if (unreachable) return refusal(`The focus offset of ${name} cannot be applied: ${unreachable}`, 422, 'unsupported')
+			return unreachable ? refusal(`The focus offset of ${name} cannot be applied: ${unreachable}`, 422, 'unsupported') : { ok: true, focus }
 		}
 
-		const resources = filterChangeResources(wheel, focus?.focuser)
-		const used = focus ? [wheel, focus.focuser] : [wheel]
+		const admitted = resolveFocus()
+		if (!admitted.ok) return admitted
+		const resources = filterChangeResources(wheel, admitted.focus?.focuser)
+		const used = admitted.focus ? [wheel, admitted.focus.focuser] : [wheel]
 		// Reservation of the capture's own: the wheel, and the focuser until the change stood.
 		let held: ResourceReservation | undefined
 
@@ -169,16 +173,32 @@ export class CaptureFilters implements DeviceContext {
 			}
 		}
 
-		// The change runs as a root of the reservation, beside the capture, which holds the camera through its own scope.
+		// Returns why the change cannot hold a focuser the admission did not reserve, or undefined once it does: the
+		// invocation must already reserve it, and the capture's own reservation takes it now, when nothing else holds it.
+		const takeFocuser = (focuser: Focuser): string | undefined => {
+			if (invocation) return this.operations.reserves(focuser, invocation) ? undefined : `${focuser.name} is not reserved by the invocation, so the focus offset of ${name} cannot be applied`
+			const key = resourceKey(focuser)
+			if (held && (held.resources.includes(key) || held.extend([{ key, device: focuser }]).ok)) return undefined
+			return `${focuser.name} is busy, so the focus offset of ${name} cannot be applied`
+		}
+
+		// The change runs as a root of the reservation, beside the capture, which holds the camera through its own scope. Its
+		// focus offsets are resolved again from the slot the wheel stands at now, and a focuser they need is taken before
+		// anything moves.
 		const change = async (report: OperationProgressReporter): Promise<OperationResult<void>> => {
 			if (wheel.position === slot && !wheel.moving) return successfulOperationResult(undefined)
+			const resolved = resolveFocus()
+			if (!resolved.ok) return failedOperationResult('unexpectedState', resolved.error)
+			const { focus } = resolved
+			const refused = focus && takeFocuser(focus.focuser)
+			if (refused) return failedOperationResult('unexpectedState', refused)
 			const scope = this.operations.scope(invocation ?? (held && { reservation: held }))
-			const changed = await settledResult(scope.start(CHANGE_KIND, resources, (context) => this.changer.change(context, wheel, slot, focus, report)).result)
+			const changed = await settledResult(scope.start(CHANGE_KIND, filterChangeResources(wheel, focus?.focuser), (context) => this.changer.change(context, wheel, slot, focus, report)).result)
 			return changed.ok ? successfulOperationResult(undefined) : changed
 		}
 
 		let entered: Promise<OperationResult<void>> | undefined
-		let finished: Promise<void> | undefined
+		let finished: Promise<OperationResult<void> | undefined> | undefined
 
 		return {
 			ok: true,
@@ -189,8 +209,9 @@ export class CaptureFilters implements DeviceContext {
 			},
 			finish: () => {
 				finished ??= (async () => {
-					await entered
+					const changed = await entered
 					held?.release()
+					return changed
 				})()
 
 				return finished

@@ -6,7 +6,7 @@ import { Icon, type IconName } from '../../ui/Icon'
 import { Notice } from '../../ui/Notice'
 import { SectionHeading } from '../../ui/SectionHeading'
 import { BLOCK_LABELS, coverage, MISSING_LABELS, MODE_LABELS, moonText, OUTLOOK_LABELS, REASON_LABELS, WINDOW_LABELS } from './astroweather'
-import { type FactRange, type NightEvaluation, type NightFacts, nightFacts, type Outlook, type OutlookSegment, type ReasonCount } from './observing'
+import { type FactRange, type NightEvaluation, type NightFacts, nightFacts, type Outlook, type OutlookSegment, type ReasonCount, usableWindow } from './observing'
 
 // Night at a glance: the outlook in the mode with why, in hours of the night, the window worth using or why there is none,
 // and the facts of the part of the night the mode can use, led by the Moon and the darkness, which are computed locally and
@@ -146,7 +146,10 @@ export function ForecastSummary({ forecast, loaded, loading, error, night, evalu
 	const readAt = forecast.meteorology.source.fetchedAt ?? forecast.astronomy.source.fetchedAt
 	const notices = loaded ? [...sourceNotices(forecast.meteorology.source, night, timeZone), ...sourceNotices(forecast.astronomy.source, night, timeZone)] : []
 	if (loaded && error) notices.unshift(`Refresh failed: ${formatSentence(error)} Showing the forecast read at ${readAt === undefined ? 'an earlier time' : formatClockTime(readAt, timeZone)}.`)
-	const heading = usable ? `${WINDOW_LABELS[mode]}: ${formatSpan(usable.start, usable.end, timeZone)}` : 'The whole night'
+	// The window is named whole, as the darkness and the twilights beside it are, while some of it is left: the facts
+	// under it are those of the hours left.
+	const window = usable && usableWindow(night, mode)
+	const heading = window ? `${WINDOW_LABELS[mode]}: ${formatSpan(window.start, window.end, timeZone)}` : 'The whole night'
 
 	return (
 		<section className="flex flex-col gap-4">

@@ -14,5 +14,5 @@ import type { ImageToolPanelProps } from './tools'
 export function FlatWizardTool({ camera }: ImageToolPanelProps) {
 	const operations = useSnapshot(operationsState)
 	if (!camera) return <EmptyState title="No camera tab" description="Select a camera tab to take flats with its camera." />
-	return <FlatWizardSections device={camera.device.device} availability={deviceAvailability('camera', camera.device, operations)} wheel={camera.wheel} flatPanel={camera.flatPanel} cover={camera.cover} settings={camera.settings} snoop={camera.snoop} />
+	return <FlatWizardSections device={camera.device.device} availability={deviceAvailability('camera', camera.device, operations)} wheel={camera.wheel} flatPanel={camera.flatPanel} cover={camera.cover} settings={camera.settings} snoop={camera.snoop} main={camera.role === 'MAIN_CAMERA'} />
 }

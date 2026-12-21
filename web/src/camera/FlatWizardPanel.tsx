@@ -12,6 +12,7 @@ import { setupFocusOffsets } from '../equipment/focusoffsets'
 import { type RoleDevice, useRoleDevice } from '../equipment/useEquipment'
 import { FileExplorerModal } from '../files/FileExplorerModal'
 import { formatExposureTime, formatSentence, MISSING } from '../format'
+import { effectiveFocalLength } from '../framing/geometry'
 import { cameraTabKey } from '../images/cameratabs'
 import { imagesState, selectImageTool } from '../images/images'
 import { useActiveSite } from '../location/useLocation'
@@ -96,10 +97,12 @@ export interface FlatWizardTarget {
 	readonly settings?: CameraIdentity
 	// Devices snooped into the frame headers.
 	readonly snoop: CaptureSnoop
+	// Whether the camera is the Main Camera of the setup, whose flats record the focal length of the main telescope.
+	readonly main?: boolean
 }
 
 // Flat Wizard panel sections of a camera.
-export function FlatWizardSections({ device, availability, wheel, flatPanel, cover, settings: identity, snoop }: FlatWizardTarget) {
+export function FlatWizardSections({ device, availability, wheel, flatPanel, cover, settings: identity, snoop, main = false }: FlatWizardTarget) {
 	// Site the frames are taken at, whose zone names the dates and times of their files.
 	const site = useActiveSite()
 	const profiles = useSnapshot(profileState)
@@ -179,10 +182,14 @@ export function FlatWizardSections({ device, availability, wheel, flatPanel, cov
 		setExpanded(settings.filters.length)
 	}
 
-	// Wheel, panel, cover, and focus offsets of the setup the sessions use.
+	// Focal length the flats record, that of the main telescope for the Main Camera, as its lights do.
+	const focalLength = main ? effectiveFocalLength(profile.settings.mainTelescope) : undefined
+
+	// Wheel, panel, cover, focus offsets, and optics of the setup the sessions use.
 	const devices = {
 		...(wheelAssigned && wheel.device && { wheel: { connectionId: wheel.device.connectionId, deviceId: wheel.device.id } }),
 		...(focus && { focus }),
+		...(focalLength !== undefined && { focalLength }),
 		...(panelAssigned && flatPanel.device && { panel: { connectionId: flatPanel.device.connectionId, deviceId: flatPanel.device.id } }),
 		...(coverAssigned && cover.device && { cover: { connectionId: cover.device.connectionId, deviceId: cover.device.id } }),
 	}

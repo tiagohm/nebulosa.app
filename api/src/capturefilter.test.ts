@@ -5,7 +5,7 @@ import { join } from 'path'
 import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { type CaptureFilterProgress, CaptureFilters } from './capturefilter'
 import { CaptureFrameRegistry } from './captureframes'
-import { CameraCaptures, type CaptureEvent, type CaptureStartRequest } from './captures'
+import { CameraCaptures, type CaptureEvent, type CaptureFrameSink, type CaptureStartRequest } from './captures'
 import { ConnectionManager } from './connection'
 import { CaptureDarkFilters } from './darkfilter'
 import { AppDatabase } from './database'
@@ -303,4 +303,78 @@ test('a capture admitted under a reservation needs the wheel and the focuser of 
 	expect(focusers.mover.position(focuser)).toBe(focused + OFFSET)
 	// The wheel and the focuser stay in the caller's reservation.
 	for (const device of [wheel, focuser]) expect(operations.arbiter.reservationOwnerOf(resourceKey(device))?.id).toBe('tool')
+})
+
+test('a capture stopped while its filter changes ends with the filter in place, since a wheel cannot be aborted', async () => {
+	const { operations, focusers, captures, wheel, focuser, session, request, admit } = await setup()
+	const focused = focusers.mover.position(focuser)
+	const capture = admit(request({ exposureMode: 'loop' }))
+	await waitUntil(() => session()?.filter?.state === 'changing')
+	captures.stopSession(capture.sessionId)
+
+	expect(await capture.ended).toMatchObject({ phase: 'stopped', captured: 0, filter: { slot: FILTER, state: 'inPlace' } })
+	expect(wheel.position).toBe(FILTER)
+	expect(focusers.mover.position(focuser)).toBe(focused + OFFSET)
+	for (const device of [wheel, focuser]) expect(operations.available(device)).toBeTrue()
+})
+
+// A frame sink that wants nothing, whose gate runs move once before the first frame of a capture.
+function movingSink(move: () => Promise<unknown>): CaptureFrameSink {
+	let moved = false
+
+	return {
+		wants: () => false,
+		captured: () => {},
+		saved: () => {},
+		saveFailed: () => {},
+		captureEnded: () => {},
+		gate: async () => {
+			if (moved) return
+			moved = true
+			await move()
+		},
+	}
+}
+
+test('the focus offset is decided from the slot the wheel stands at when the change starts, not at the admission', async () => {
+	const { id, operations, wheels, focusers, captures, camera, cameraId, wheel, focuser, request } = await setup()
+	// The wheel stands at the filter when the capture is admitted, so no focuser takes part then.
+	expect(await wheels.commander.moveTo(operations.coordinator, wheel, FILTER)).toMatchObject({ ok: true })
+	const focused = focusers.mover.position(focuser)
+	const tool = operations.arbiter.reserve(
+		{ id: 'tool', kind: 'test' },
+		[camera, wheel, focuser].map((device) => ({ key: resourceKey(device), device })),
+	)
+	if (!tool.ok) throw new Error('reservation refused')
+	disposables.push({ [Symbol.dispose]: () => tool.reservation.release() })
+	// The tool the capture runs under moves the wheel away before the first frame.
+	disposables.push({ [Symbol.dispose]: captures.listenFrames(movingSink(() => wheels.commander.moveTo(operations.scope({ reservation: tool.reservation }), wheel, 0))) })
+
+	const admitted = captures.admit(id, cameraId, request({ count: 1 }), { invocation: { reservation: tool.reservation } })
+	if (!admitted.ok) throw new Error(admitted.error)
+	expect(await admitted.ended).toMatchObject({ phase: 'completed', captured: 1, filter: { state: 'inPlace' } })
+	expect(wheel.position).toBe(FILTER)
+	expect(focusers.mover.position(focuser)).toBe(focused + OFFSET)
+})
+
+test('a change that needs a focuser the capture cannot take fails before the wheel moves', async () => {
+	const { id, operations, wheels, focusers, captures, camera, cameraId, wheel, focuser, request } = await setup()
+	expect(await wheels.commander.moveTo(operations.coordinator, wheel, FILTER)).toMatchObject({ ok: true })
+	const focused = focusers.mover.position(focuser)
+	// The tool reserves no focuser, which the admission did not need with the wheel at the filter.
+	const tool = operations.arbiter.reserve(
+		{ id: 'tool', kind: 'test' },
+		[camera, wheel].map((device) => ({ key: resourceKey(device), device })),
+	)
+	if (!tool.ok) throw new Error('reservation refused')
+	disposables.push({ [Symbol.dispose]: () => tool.reservation.release() })
+	disposables.push({ [Symbol.dispose]: captures.listenFrames(movingSink(() => wheels.commander.moveTo(operations.scope({ reservation: tool.reservation }), wheel, 0))) })
+
+	const admitted = captures.admit(id, cameraId, request({ count: 1 }), { invocation: { reservation: tool.reservation } })
+	if (!admitted.ok) throw new Error(admitted.error)
+	const ended = await admitted.ended
+	expect(ended).toMatchObject({ phase: 'failed', captured: 0, filter: { state: 'failed' } })
+	expect(ended.error).toContain('is not reserved by the invocation')
+	expect(wheel.position).toBe(0)
+	expect(focusers.mover.position(focuser)).toBe(focused)
 })

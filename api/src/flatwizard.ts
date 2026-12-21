@@ -129,6 +129,10 @@ export interface FlatWizardRequest extends CommandRequest {
 	readonly maximumRejections: number
 	// Devices snooped into the frame headers; the assigned wheel is always snooped.
 	readonly snoop?: CaptureSnoop
+	// Effective focal length of the telescope the camera images through, focal multiplier included, in millimeters, > 0;
+	// written into each flat as FOCALLEN where the driver wrote none, as Camera Acquisition writes it into its frames, so
+	// the Calibration Library groups the flats with the lights of the same optics. Absent writes none.
+	readonly focalLength?: number
 	// Whether the Calibration Library builds a master flat of each completed filter once the session ended; absent is off.
 	readonly generateMasters?: boolean
 	// Whether a filter starts its search at the trained value of its configuration; absent uses it when there is one.
@@ -1045,7 +1049,7 @@ export class FlatWizardSessions {
 
 			try {
 				// A wheel on another server than the camera's leaves FILTER out of the file; the flat is still grouped by it.
-				await publishFrame(staged, join(directory, file), request.wheel ? { filter: name } : undefined)
+				await publishFrame(staged, join(directory, file), { ...(request.wheel && { filter: name }), ...(request.focalLength !== undefined && { focalLength: request.focalLength }) })
 			} catch (error) {
 				await rm(staged, { force: true })
 				this.#record(session, { ...record, verdict })

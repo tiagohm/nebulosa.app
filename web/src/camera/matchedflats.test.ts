@@ -48,6 +48,8 @@ test('filters without a matched master are selected by default, and a request ta
 	])
 	expect(body.configurations[0].filters[0]).not.toHaveProperty('slot')
 	expect(body).toMatchObject({ panel: PANEL, rotator: { deviceId: 'rotator' } })
+	expect('focalLength' in body).toBeFalse()
+	expect(matchedFlatsRequest(PLAN, { ...selection, a: { L: true, Ha: true } }, settings, ['Lum', 'Ha'], { panel: PANEL, focalLength: 530 }, undefined, {})?.focalLength).toBe(530)
 
 	expect(matchedFlatsRequest(PLAN, { a: { L: false, Ha: false }, b: { '': false } }, settings, undefined, { panel: PANEL }, undefined, {})).toBeUndefined()
 	expect(matchedFlatsRequest(PLAN, selection, settings, undefined, {}, undefined, {})).toBeUndefined()

@@ -1107,7 +1107,7 @@ export class CameraCaptures implements Disposable {
 			this.#notify((sink) => sink.captureEnded(handle.id, connectionId, deviceId))
 			if (capture.dither) await capture.dither.finish().catch((error: unknown) => console.error('capture: the dithers could not give back what they held', error))
 			if (capture.darkFilter) await this.#restoreDarkFilter(capture, capture.darkFilter)
-			if (capture.filter) await capture.filter.finish().catch((error: unknown) => console.error('capture: the filter wheel could not be given back', error))
+			if (capture.filter) await this.#finishFilter(capture, capture.filter)
 			if (this.#active.get(key) === capture) this.#active.delete(key)
 
 			// A dither interrupted by a stop or an abort no longer settles once the capture ended, and a pause ends with it.
@@ -1141,6 +1141,15 @@ export class CameraCaptures implements Disposable {
 		if (this.#running(connectionId, deviceId)?.session.sessionId !== sessionId) return errorResponse('No capture with this id is running on this camera', 404, 'notFound')
 		const aborted = await this.abortSession(sessionId)
 		return aborted === 'unsupported' ? errorResponse('The camera cannot abort an exposure', 409, 'unsupported') : new Response(null, { status: 204 })
+	}
+
+	// Gives back what an ended capture held for its filter, once a change still in flight stood, and publishes how a change
+	// the capture was interrupted during ended, which its gate never learned: a wheel cannot be aborted, so it finished.
+	async #finishFilter(capture: ActiveCapture, plan: CaptureFilterPlan) {
+		const changed = await plan.finish()
+		const { slot, name, state } = capture.session.filter!
+		if (state !== 'changing' || !changed) return
+		this.#update(capture, { filter: changed.ok ? { slot, name, state: 'inPlace' } : { slot, name, state: 'failed', error: changed.error ?? `${plan.wheel.name} did not change to ${name} (${changed.reason})` } })
 	}
 
 	// Moves the wheel of an ended capture back from its dark filter, publishing the restore and its outcome.

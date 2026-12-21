@@ -340,6 +340,9 @@ export interface CaptureFrame {
 	readonly bitpix?: number
 	// Acquisition data the driver wrote into the frame's header.
 	readonly acquisition: ImageAcquisition
+	// Optics the frame was taken through: the focal length its request names with the pixel size the camera reports
+	// (frameOptics); absent when its request names no focal length, or for a frame of another operation.
+	readonly optics?: FrameOptics
 }
 
 // State of a capture session as published to clients. It stays listed after it ends, until the next capture
@@ -1529,9 +1532,10 @@ export class CameraCaptures implements Disposable {
 				const { width, height, channels, cfa } = info
 				const file = path === undefined ? undefined : (capture.frames.get(generation)?.file ?? 'saving')
 				// The preview reads the bytes the driver sent, which carry no OBJECT of the request; the request names the frame.
-				const { object } = capture.session.request
+				const { object, focalLength } = capture.session.request
 				const acquisition = object ? { ...info.acquisition, object } : info.acquisition
-				preview.frame = { imageId: info.id, sessionId, connectionId, deviceId, generation, time, path, file, frameType: capture.session.request.frameType, width, height, channels, cfa, bitpix, acquisition }
+				const optics = focalLength !== undefined ? frameOptics(focalLength, capture.camera) : undefined
+				preview.frame = { imageId: info.id, sessionId, connectionId, deviceId, generation, time, path, file, frameType: capture.session.request.frameType, width, height, channels, cfa, bitpix, acquisition, ...(optics && { optics }) }
 				this.frames.previewed(info, preview.frame, cameraName)
 				this.listener({ type: 'capture:frame', frame: preview.frame })
 				if (capture.session.previewError !== undefined) this.#update(capture, { previewError: undefined })

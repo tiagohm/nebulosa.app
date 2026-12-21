@@ -312,6 +312,15 @@ describe('frames', () => {
 		expect(third.binning).toBeUndefined()
 	})
 
+	test('a previewed-only frame publishes the optics its preview named, its pixel size completed from the equipment', async () => {
+		const equipment: EquipmentResolver = { ...NO_EQUIPMENT, resolvedEquipment: () => 'main', equipmentSensor: () => ({ width: 8, height: 4, pixelSize: 3.76 }) }
+		const { registry, images } = setup({ equipment })
+		const info = await images.openCapture(fits(), 'Camera #1', { connectionId: 'connection', deviceId: 'camera', frameId: 'session:1', time: 1 })
+		registry.previewed(info, { imageId: info.id, sessionId: 'session', connectionId: 'connection', deviceId: 'camera', generation: 1, time: 1, frameType: 'LIGHT', width: 8, height: 4, channels: 1, acquisition: { binning: { x: 2, y: 2 } }, optics: { focalLength: 400 } }, 'Camera')
+
+		expect((await registry.recent('connection', 'camera')).latest).toMatchObject({ optics: { focalLength: 400, pixelSize: { x: 3.76, y: 3.76 } }, binning: { x: 2, y: 2 } })
+	})
+
 	test('a latest frame being saved joins the saved frames once written, even after a newer frame', async () => {
 		const { registry, preview, images } = setup()
 		const path = join(root, 'writing-1.fits')

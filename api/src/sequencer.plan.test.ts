@@ -50,15 +50,15 @@ test('another filter, binning, or readout mode resets a block, other changes kee
 
 test('an exported plan imports under a new id with the ids of its targets and blocks, and another schema version is refused', () => {
 	const target = sampleTarget()
-	const plan = samplePlan({ targets: [{ ...target, window: { ...target.window, minimumMoonSeparation: deg(40) } }] })
+	const plan = samplePlan({ targets: [{ ...target, window: { ...target.window, minimumMoonSeparation: deg(40) } }], triggers: { ...samplePlan().triggers, autoFocus: { afterHfdIncrease: { percent: 15, frames: 5 }, afterFlip: false, firstUseOfEachFilter: false } } })
 	const file = exportSequencerPlan(plan)
-	expect(file).toEqual({ format: 'nebulosa.sequencer-plan', schemaVersion: 3, plan })
+	expect(file).toEqual({ format: 'nebulosa.sequencer-plan', schemaVersion: 4, plan })
 
 	const imported = importSequencerPlan(JSON.parse(JSON.stringify(file)), 'new')
 	expect(imported).toEqual({ ok: true, plan: { ...plan, id: 'new' } })
 
-	// A plan of schema 2 has no Moon limit; it is refused, never migrated.
-	expect(importSequencerPlan({ ...file, schemaVersion: 2 }, 'new')).toMatchObject({ ok: false, code: 'schemaVersion', error: 'The plan was made by another version of Nebulosa' })
+	// A plan of schema 3 has no HFD criterion of Auto Focus; it is refused, never migrated.
+	expect(importSequencerPlan({ ...file, schemaVersion: 3 }, 'new')).toMatchObject({ ok: false, code: 'schemaVersion', error: 'The plan was made by another version of Nebulosa' })
 	expect(importSequencerPlan({ ...file, schemaVersion: SEQUENCER_PLAN_SCHEMA_VERSION + 1 }, 'new')).toMatchObject({ ok: false, code: 'schemaVersion' })
 	expect(importSequencerPlan({ ...file, format: 'other' } as never, 'new')).toMatchObject({ ok: false, code: 'invalidFormat' })
 })

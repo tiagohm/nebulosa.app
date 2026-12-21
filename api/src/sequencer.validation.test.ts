@@ -199,3 +199,10 @@ test('a target the Moon rules out all night warns with the reason and a remedy',
 	const windows = { ...input(plan).windows, targets: [{ targetId: target.id, intervals: [], moon: [{ start: 0, end: 36_000_000, closest: 0.5 }], needed: 600, planned: 600 }] }
 	expect(validateStart(input(plan, { windows })).warnings).toContainEqual({ code: 'noWindow', message: 'M 42 has no window tonight: the Moon is too close all night', remedy: 'Lower its Moon limit, or image it another night', targetId: target.id })
 })
+
+test('Auto Focus on a rise of the HFD warns when the frames are not measured', () => {
+	const plan = samplePlan({ triggers: { ...samplePlan().triggers, autoFocus: { afterHfdIncrease: { percent: 15, frames: 5 }, afterFlip: false, firstUseOfEachFilter: false } } })
+	expect(codes(validateStart(input(plan))).warnings).toContain('hfdFocusUnmeasured')
+	const measured = { ...plan, settings: { ...plan.settings, capture: { ...plan.settings.capture, measure: true } } }
+	expect(codes(validateStart(input(measured))).warnings).not.toContain('hfdFocusUnmeasured')
+})

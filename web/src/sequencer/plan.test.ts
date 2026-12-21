@@ -72,7 +72,7 @@ test('a duplicated plan is another document under a new id, and an export carrie
 	const copy = duplicatePlan(plan, 'Copy')
 	expect(copy.id).not.toBe(plan.id)
 	expect(copy).toMatchObject({ name: 'Copy', targets: [{ id: plan.targets[0].id }] })
-	expect(exportPlanFile(plan)).toEqual({ format: 'nebulosa.sequencer-plan', schemaVersion: 3, plan })
+	expect(exportPlanFile(plan)).toEqual({ format: 'nebulosa.sequencer-plan', schemaVersion: 4, plan })
 })
 
 test('what a target still wants counts its enabled blocks only', () => {

@@ -15,7 +15,7 @@ import type { SequencerTargetIntent } from './handoff'
 export const SEQUENCER_PLAN_FORMAT = 'nebulosa.sequencer-plan'
 
 // Version of the plan schema this tab writes, the one the server reads.
-export const SEQUENCER_PLAN_SCHEMA_VERSION = 3
+export const SEQUENCER_PLAN_SCHEMA_VERSION = 4
 
 // Camera settings a new block takes: the gain and offset (camera units, >= 0) and the readout mode, absent for the
 // camera's default.

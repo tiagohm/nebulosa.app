@@ -137,6 +137,7 @@ async function setup() {
 		flip: { admit: unused, decision: () => undefined, cancel: unused },
 		monitor: { monitor: () => undefined },
 		limits: { stoppedAt: () => undefined, pastMeridianSeconds: () => undefined },
+		frameMetrics: { samples: () => [] },
 	}
 
 	const device_ = (deviceId: string) => ({ device: { connectionId: id, deviceId } })

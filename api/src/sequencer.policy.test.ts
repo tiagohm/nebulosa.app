@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { samplePlan, sampleBlock, sampleTarget, SAMPLE_SETTINGS } from './sequencer.fixture'
 import type { SequencerPlan, SequencerTarget } from './sequencer.plan'
-import { apply, autoFocusDue, decide, forecast, frameOverhead, initialRunState, nextBlock, runSummary, type SequencerAction, type SequencerFacts, type SequencerOutcome, type SequencerRunState } from './sequencer.policy'
+import { apply, autoFocusDue, decide, forecast, frameOverhead, hfdTrend, initialRunState, nextBlock, runSummary, type SequencerAction, type SequencerFacts, type SequencerHfdSample, type SequencerOutcome, type SequencerRunState } from './sequencer.policy'
 
 const HOUR = 3_600_000
 const OK: SequencerOutcome = { ok: true }
@@ -533,4 +533,64 @@ test('the summary of a run sums the time of each kind of action, failures includ
 	let total = 0
 	for (const value of Object.values(summary.durations)) total += value
 	expect(total).toBe(172_000)
+})
+
+describe('Auto Focus on a rise of the HFD', () => {
+	const rise = { percent: 15, frames: 5 }
+	const plan = samplePlan({ settings: { ...SAMPLE_SETTINGS, capture: { ...SAMPLE_SETTINGS.capture, measure: true } }, triggers: { autoFocus: { afterHfdIncrease: rise, afterFlip: false, firstUseOfEachFilter: false }, meridianFlip: false, restoreGuiding: false, dither: false } })
+	const block = sampleBlock()
+	// Light frames through L, one a minute from `from`, of the HFDs given, each over 20 stars.
+	const lights = (hfds: readonly number[], patch: Partial<SequencerHfdSample> = {}, from = 0): SequencerHfdSample[] => hfds.map((hfd, i) => ({ time: from + i * 60_000, filter: 'L', binning: 1, hfd, stars: 20, ...patch }))
+
+	test('is not due before twice the frames of a median were measured', () => {
+		const state = imaging(plan)
+		expect(hfdTrend(lights([2, 2, 2, 2]), block, 5)).toEqual({ measured: 4 })
+		expect(hfdTrend(lights([2, 2, 2, 2, 2, 3, 3, 3, 3]), block, 5)).toEqual({ baseline: 2, measured: 9 })
+		expect(autoFocusDue(plan, state, facts({ hfd: lights([2, 2, 2, 2, 2, 3, 3, 3, 3]) }), block)).toBeUndefined()
+		expect(autoFocusDue(plan, state, facts({ hfd: lights([2, 2, 2, 2, 2, 3, 3, 3, 3, 3]) }), block)).toEqual({ reason: 'The HFD rose 50 %, from 2.00 to 3.00 px' })
+	})
+
+	test('is due above its percent and not below it, a median resisting one bad frame', () => {
+		const state = imaging(plan)
+		expect(autoFocusDue(plan, state, facts({ hfd: lights([2, 2, 2, 2, 2, 2.32, 2.32, 2.32, 2.32, 2.32]) }), block)).toMatchObject({ reason: 'The HFD rose 16 %, from 2.00 to 2.32 px' })
+		expect(autoFocusDue(plan, state, facts({ hfd: lights([2, 2, 2, 2, 2, 2.28, 2.28, 2.28, 2.28, 2.28]) }), block)).toBeUndefined()
+		// A cloud or a satellite in one frame of each median moves neither.
+		expect(autoFocusDue(plan, state, facts({ hfd: lights([2, 9, 2, 2, 2, 2.1, 2.1, 9, 2.1, 2.1]) }), block)).toBeUndefined()
+	})
+
+	test('each filter and binning has its own window, so a filter with larger stars or another binning never trips it', () => {
+		const state = imaging(plan)
+		// L and R alternate, R's stars 30 % larger by its own focus offset; each filter alone stays flat.
+		const alternating = lights([2, 2, 2, 2, 2, 2, 2, 2, 2, 2]).flatMap((sample) => [sample, { ...sample, time: sample.time + 30_000, filter: 'R', hfd: 2.6 }])
+		expect(autoFocusDue(plan, state, facts({ hfd: alternating }), block)).toBeUndefined()
+		expect(autoFocusDue(plan, state, facts({ hfd: alternating }), sampleBlock({ filter: 'R' }))).toBeUndefined()
+		// A binning of 2 starts a window of its own.
+		expect(hfdTrend([...lights([2, 2, 2, 2, 2]), ...lights([4, 4, 4, 4, 4], { binning: 2 }, 300_000)], block, 5)).toEqual({ baseline: 2, measured: 5 })
+	})
+
+	test('frames not measured, or measured over fewer than 3 stars, do not count', () => {
+		const cloudy = [...lights([2, 2, 2, 2, 2]), ...lights([3, 3, 3, 3, 3], { stars: 2 }, 300_000), { time: 600_000, filter: 'L', binning: 1, stars: 0 }]
+		expect(hfdTrend(cloudy, block, 5)).toEqual({ baseline: 2, measured: 5 })
+		expect(autoFocusDue(plan, imaging(plan), facts({ hfd: cloudy }), block)).toBeUndefined()
+	})
+
+	test('its window starts again after an Auto Focus, from the frames after it, so it cannot loop', () => {
+		const before = lights([2, 2, 2, 2, 2, 3, 3, 3, 3, 3])
+		let state = imaging(plan)
+		const due = autoFocusDue(plan, state, facts({ hfd: before }), block)
+		expect(due).toBeDefined()
+		state = apply(plan, state, { kind: 'autoFocus', targetId: 'target', reason: due!.reason }, { ok: true, focus: { position: 5000, temperature: 10 } }, { now: 600_000, temperature: 10 })
+		expect(state.autoFocus.focusedAt).toBe(600_000)
+		// After it, the stars are smaller; the frames before it no longer count.
+		const after = [...before, ...lights([2.1, 2.1, 2.1, 2.1, 2.1, 2.1, 2.1, 2.1, 2.1], {}, 660_000)]
+		expect(hfdTrend(after, block, 5, state.autoFocus.focusedAt)).toEqual({ baseline: 2.1, measured: 9 })
+		expect(autoFocusDue(plan, state, facts({ now: 1_200_000, hfd: after }), block)).toBeUndefined()
+	})
+
+	test('the forecast shows the medians it compares while armed, and nothing without measured frames', () => {
+		const events = forecast(plan, imaging(plan), facts({ hfd: lights([2, 2, 2, 2, 2, 2.2]) }), {})
+		expect(events).toContainEqual({ kind: 'autoFocus', trigger: 'hfd', percent: 15, over: 5, baseline: 2 })
+		const unmeasured = { ...plan, settings: { ...plan.settings, capture: { ...plan.settings.capture, measure: false } } }
+		expect(forecast(unmeasured, imaging(unmeasured), facts(), {}).some((event) => event.kind === 'autoFocus')).toBe(false)
+	})
 })

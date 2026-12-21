@@ -13,6 +13,7 @@ import type { DomeSlavingService } from './domeslaving'
 import type { FocusCompensationService } from './focuscompensation'
 import type { FocuserCommands } from './focusers'
 import { slotName } from './focusoffsets'
+import type { FrameMetricsService } from './framemetrics'
 import type { GuidingSessions } from './guiding'
 import type { MatchedFlatsConfigurationRequest, MatchedFlatsSessions } from './matchedflats'
 import type { MeridianFlipService } from './meridianflip'
@@ -23,7 +24,7 @@ import type { MountCommands } from './mounts'
 import type { OperationDevice, OperationRegistry, ToolInvocation } from './operations'
 import type { ProfileEquipmentRole } from './profilesetup'
 import { filterKey, type SequencerPlan, type SequencerTarget } from './sequencer.plan'
-import { apply, decide, enabledTargets, forecast, initialRunState, nextBlock, runSummary, type SequencerAction, type SequencerFacts, type SequencerFlipFacts, type SequencerForecast, type SequencerGuidingFacts, type SequencerOutcome, type SequencerRunState } from './sequencer.policy'
+import { apply, decide, enabledTargets, forecast, initialRunState, nextBlock, runSummary, type SequencerAction, type SequencerFacts, type SequencerFlipFacts, type SequencerForecast, type SequencerGuidingFacts, type SequencerHfdSample, type SequencerOutcome, type SequencerRunState } from './sequencer.policy'
 import type { SequencerPlanStore, SequencerRunRecord, SequencerRunStore, SequencerRunSummary } from './sequencer.store'
 import { ROLE_TEXT, requiredRoles, type SequencerStartRequest } from './sequencer.validation'
 import type { SequencerInterval, SequencerNightWindows } from './sequencer.windows'
@@ -158,6 +159,8 @@ export interface SequencerRunServices {
 	readonly flip: Pick<MeridianFlipExecutor, 'admit' | 'decision' | 'cancel'>
 	readonly monitor: Pick<MeridianFlipService, 'monitor'>
 	readonly limits: Pick<MountLimits, 'stoppedAt' | 'pastMeridianSeconds'>
+	// Measurements of the light frames, read only, for the HFD criterion of Auto Focus.
+	readonly frameMetrics: Pick<FrameMetricsService, 'samples'>
 }
 
 // What a run was started with, frozen.
@@ -237,6 +240,9 @@ export class SequencerRun implements DeviceContext {
 	#draining?: Promise<void>
 	// Guiding session of the run, admitted at the first target that guides.
 	#guidingSessionId?: string
+	// Light frames the run saved, by frame id, with the filter and binning of their block, which the HFD criterion of Auto
+	// Focus reads their measurements for.
+	readonly #lights = new Map<string, { readonly filter?: string; readonly binning: number }>()
 	// Dither plan of the current target.
 	#dither?: { readonly targetId: string; readonly plan: CaptureDitherPlan }
 	readonly #unwatch: VoidFunction
@@ -434,7 +440,21 @@ export class SequencerRun implements DeviceContext {
 			temperature: this.#temperature(),
 			guiding: this.#guiding(),
 			...(plan.triggers.meridianFlip && this.#state.phase === 'targets' && { flip: this.#flipFacts() }),
+			...(plan.triggers.autoFocus.afterHfdIncrease && plan.settings.capture.measure && { hfd: this.#hfdSamples() }),
 		}
+	}
+
+	// Returns the light frames of the run Frame Metrics measured, oldest first, with the filter and binning of their block.
+	#hfdSamples(): SequencerHfdSample[] {
+		const { camera } = this.input.devices
+		const samples: SequencerHfdSample[] = []
+
+		for (const sample of this.services.frameMetrics.samples(camera.connectionId, camera.deviceId)) {
+			const light = this.#lights.get(sample.frameId)
+			if (light) samples.push({ time: sample.time, ...(light.filter !== undefined && { filter: light.filter }), binning: light.binning, ...(sample.metrics.hfd !== undefined && { hfd: sample.metrics.hfd }), stars: sample.metrics.stars })
+		}
+
+		return samples
 	}
 
 	// Device of the run, by role; undefined when absent.
@@ -934,6 +954,7 @@ export class SequencerRun implements DeviceContext {
 		if (session.saved < 1) return failure(session.error ?? `The frame was not saved (${session.phase})`, session.reason)
 
 		const frameId = `${session.sessionId}:1`
+		this.#lights.set(frameId, { ...(block.filter !== undefined && { filter: block.filter }), binning: block.binning })
 		const progress = this.plans.recordFrame({ runId: this.runId, planId: plan.id, frameId, targetId: target.id, block })
 		if (progress) this.publish({ type: 'sequencer:progress', planId: plan.id, runId: this.runId, progress: this.progress(plan.id) })
 		return { ok: true, seconds: (this.now() - started) / 1000 }

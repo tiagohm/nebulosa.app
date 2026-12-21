@@ -1,3 +1,4 @@
+import { medianBySelectionOf } from 'nebulosa/src/math/numerical/statistics'
 import { FLIP_DURATION_SECONDS } from './meridianflipexecutor.policy'
 import { filterKey, sameFilter, type SequencerBlock, type SequencerPlan, type SequencerTarget } from './sequencer.plan'
 import type { SequencerFailure, SequencerOpened, SequencerRunState as SequencerRunEnd, SequencerRunSummary, SequencerTargetOutcome } from './sequencer.store'
@@ -124,6 +125,23 @@ export interface SequencerFacts {
 	readonly guiding: SequencerGuidingFacts
 	// Meridian flip of the mount; absent when the plan does not flip.
 	readonly flip?: SequencerFlipFacts
+	// Light frames of the run Frame Metrics measured, oldest first; absent or empty when none was, or the plan has no HFD
+	// criterion of Auto Focus.
+	readonly hfd?: readonly SequencerHfdSample[]
+}
+
+// Light frame of a run Frame Metrics measured, for the HFD criterion of Auto Focus.
+export interface SequencerHfdSample {
+	// Instant its exposure was commanded, Unix milliseconds.
+	readonly time: number
+	// Name of the filter of its block; absent without a wheel.
+	readonly filter?: string
+	// Square binning of its block, >= 1.
+	readonly binning: number
+	// Median half-flux diameter of its stars, in pixels; absent when it could not be measured.
+	readonly hfd?: number
+	// Stars it was measured over.
+	readonly stars: number
 }
 
 // Best focus a run found for a filter, without focus offsets.
@@ -142,6 +160,8 @@ export interface SequencerAutoFocusState {
 	readonly temperature?: number
 	// Light frames since.
 	readonly frames: number
+	// Instant the last Auto Focus of the run ended, which the HFD criterion counts its frames from; absent before the first.
+	readonly focusedAt?: number
 	// Whether a flip asked for one.
 	readonly afterFlip: boolean
 	// Focus per filter key (filterKey), learned the first time each filter was used.
@@ -234,9 +254,9 @@ export type SequencerOutcome =
 			readonly flip?: 'impossible' | 'uncertain'
 	  }
 
-// Trigger of a forecast Auto Focus: the first use of a filter, after a flip, a count of frames, minutes, or a change of the
-// temperature.
-export type SequencerForecastTrigger = 'firstUse' | 'afterFlip' | 'frames' | 'minutes' | 'temperature'
+// Trigger of a forecast Auto Focus: the first use of a filter, after a flip, a count of frames, minutes, a change of the
+// temperature, or a rise of the HFD.
+export type SequencerForecastTrigger = 'firstUse' | 'afterFlip' | 'frames' | 'minutes' | 'temperature' | 'hfd'
 
 // One thing a run expects to do at its current target, or the end of the night. frames is how many light frames it takes
 // before (0: at the next frame boundary); at estimates when, as Unix milliseconds, from the exposures and the measured
@@ -246,6 +266,10 @@ export type SequencerForecastEvent =
 	| SequencerTimedAutoFocus
 	// A change of the temperature by delta °C, which has no instant; change is the one since the last Auto Focus, when known.
 	| { readonly kind: 'autoFocus'; readonly trigger: 'temperature'; readonly delta: number; readonly change?: number }
+	// A rise of the HFD through the filter and binning of the next block by more than percent, each median over over frames,
+	// which has no instant either;
+	// baseline and current are the medians it compares (HfdTrend), in pixels, each absent until enough frames were measured.
+	| { readonly kind: 'autoFocus'; readonly trigger: 'hfd'; readonly percent: number; readonly over: number; readonly baseline?: number; readonly current?: number }
 	// The flip: due at the next frame boundary, or once its window opens at, before the mount reaches its limit at limitAt.
 	| { readonly kind: 'flip'; readonly due: boolean; readonly at?: number; readonly limitAt?: number }
 	// The run leaves its target, every block complete or its window ending, for the next target, absent after the last one.
@@ -257,7 +281,7 @@ export type SequencerForecastEvent =
 // filter or after a flip, which have none.
 export interface SequencerTimedAutoFocus {
 	readonly kind: 'autoFocus'
-	readonly trigger: Exclude<SequencerForecastTrigger, 'temperature'>
+	readonly trigger: Exclude<SequencerForecastTrigger, 'temperature' | 'hfd'>
 	// Light frames before it.
 	readonly frames: number
 	// Estimated instant, Unix milliseconds.
@@ -352,6 +376,13 @@ export function forecast(plan: SequencerPlan, state: SequencerRunState, facts: S
 			const change = facts.temperature !== undefined && reference.temperature !== undefined ? Math.abs(facts.temperature - reference.temperature) : undefined
 			events.push({ kind: 'autoFocus', trigger: 'temperature', delta: triggers.afterTemperatureDelta, ...(change !== undefined && { change }) })
 		}
+
+		const rise = triggers.afterHfdIncrease
+
+		if (rise !== undefined && plan.settings.capture.measure) {
+			const { baseline, current } = hfdTrend(facts.hfd ?? [], block, rise.frames, state.autoFocus.focusedAt)
+			events.push({ kind: 'autoFocus', trigger: 'hfd', percent: rise.percent, over: rise.frames, ...(baseline !== undefined && { baseline }), ...(current !== undefined && { current }) })
+		}
 	}
 
 	if (plan.triggers.dither) {
@@ -436,10 +467,41 @@ export function frameOverhead(state: Pick<SequencerRunState, 'overheads'>) {
 	return sorted.length % 2 === 0 ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
 }
 
+// Fewest stars a light frame was measured over for its HFD to count toward the HFD criterion of Auto Focus; below it,
+// such as through clouds, the frame does not count and the criterion waits.
+export const HFD_MINIMUM_STARS = 3
+
+// Medians the HFD criterion of Auto Focus compares for a filter and binning, in pixels: of the first frames measured
+// through them since the last Auto Focus (baseline), and of the latest ones (current), each over frames of the trigger.
+// Each is absent until it has its frames, the current one until 2 × frames were measured, so the two never share a frame.
+export interface HfdTrend {
+	readonly baseline?: number
+	readonly current?: number
+	// Frames that count.
+	readonly measured: number
+}
+
+// Returns the HFD trend of the frames of samples through the filter and binning of block, taken from since (Unix ms, the
+// end of the last Auto Focus; absent counts every frame of the run), over frames frames per median; those with an HFD
+// measured over at least HFD_MINIMUM_STARS stars count. Each filter and binning has a window of its own, so a filter's own
+// focus offset, or the larger stars of another binning, never move it.
+export function hfdTrend(samples: readonly SequencerHfdSample[], block: Pick<SequencerBlock, 'filter' | 'binning'>, frames: number, since?: number): HfdTrend {
+	const values: number[] = []
+	for (const sample of samples) {
+		if (sample.hfd === undefined || sample.stars < HFD_MINIMUM_STARS || sample.binning !== block.binning || !sameFilter(sample.filter, block.filter)) continue
+		if (since === undefined || sample.time >= since) values.push(sample.hfd)
+	}
+	// Each slice is a copy, which the selection rearranges.
+	const baseline = values.length >= frames ? medianBySelectionOf(values.slice(0, frames)) : undefined
+	const current = values.length >= 2 * frames ? medianBySelectionOf(values.slice(-frames)) : undefined
+	return { ...(baseline !== undefined && { baseline }), ...(current !== undefined && { current }), measured: values.length }
+}
+
 // Returns why Auto Focus is due before a frame of block, with the filter it focuses through, or undefined. With focus
 // offsets it runs through the focus filter of the settings and the criteria count from the last Auto Focus; without
 // them and with firstUseOfEachFilter, the first use of each filter focuses through it, and the time and temperature
-// criteria count from the last Auto Focus through that filter.
+// criteria count from the last Auto Focus through that filter. The HFD criterion compares the frames of the filter and
+// binning of block since the last Auto Focus of the run (hfdTrend).
 export function autoFocusDue(plan: SequencerPlan, state: SequencerRunState, facts: SequencerFacts, block: SequencerBlock): { readonly filter?: string; readonly reason: string } | undefined {
 	const { equipment, now, temperature } = facts
 	if (!equipment.focuser) return undefined
@@ -456,6 +518,13 @@ export function autoFocusDue(plan: SequencerPlan, state: SequencerRunState, fact
 	if (triggers.afterMinutes !== undefined && reference.at !== undefined && now - reference.at >= triggers.afterMinutes * 60_000) return { filter, reason: `${triggers.afterMinutes} minutes since the last Auto Focus` }
 	if (triggers.afterTemperatureDelta !== undefined && temperature !== undefined && reference.temperature !== undefined && Math.abs(temperature - reference.temperature) >= triggers.afterTemperatureDelta) {
 		return { filter, reason: `The temperature changed by ${Math.abs(temperature - reference.temperature).toFixed(1)} °C` }
+	}
+
+	const rise = triggers.afterHfdIncrease
+
+	if (rise !== undefined && facts.hfd !== undefined) {
+		const { baseline, current } = hfdTrend(facts.hfd, block, rise.frames, state.autoFocus.focusedAt)
+		if (baseline !== undefined && current !== undefined && current > baseline * (1 + rise.percent / 100)) return { filter, reason: `The HFD rose ${Math.round((current / baseline - 1) * 100)} %, from ${baseline.toFixed(2)} to ${current.toFixed(2)} px` }
 	}
 
 	return undefined
@@ -750,7 +819,7 @@ function focused(plan: SequencerPlan, state: SequencerRunState, action: Extract<
 	return {
 		...arrival,
 		autoFocusRuns: state.autoFocusRuns + 1,
-		autoFocus: { at: now, temperature: measured, frames: 0, afterFlip: false, filters },
+		autoFocus: { at: now, temperature: measured, frames: 0, focusedAt: now, afterFlip: false, filters },
 		positionedFor: perFilter && focus?.position !== undefined ? filterKey(action.filter) : state.positionedFor,
 	}
 }

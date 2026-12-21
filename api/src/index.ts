@@ -1898,6 +1898,7 @@ const sequencer = new SequencerService(new SequencerPlanStore(database), sequenc
 		flip: meridianFlipExecutor,
 		monitor: meridianFlip,
 		limits: mountLimits,
+		frameMetrics,
 	},
 	setup: (profileId) => {
 		const profile = workspace.profile(profileId)

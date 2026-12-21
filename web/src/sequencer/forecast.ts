@@ -3,8 +3,8 @@ import { formatClockTime, formatTemperature } from '../format'
 
 // Coming up of a run of the Sequencer: the forecast its server publishes with each snapshot (sequencer.policy.ts), said in
 // words, one line per event, nearest first. Every instant but the end of the darkness is an estimate from the exposures and
-// the overhead of the frames, and says so; an Auto Focus after a change of the temperature has no instant, only its
-// condition.
+// the overhead of the frames, and says so; an Auto Focus after a change of the temperature or a rise of the HFD has no
+// instant, only its condition, the latter with the medians it compares.
 
 // Line of the Coming up list: what happens, when and after what, and the estimated instant, when it has one.
 export interface ForecastLine {
@@ -35,6 +35,11 @@ export function forecastLine(event: SequencerForecastEvent, zone: string): Forec
 			switch (event.trigger) {
 				case 'temperature':
 					return { label: 'Auto Focus', detail: `when the temperature changes ${formatTemperature(event.delta)}${event.change === undefined ? '' : ` (now ${formatTemperature(event.change)})`}` }
+				case 'hfd': {
+					const { percent, over, baseline, current } = event
+					const from = baseline === undefined ? `, measuring its first ${over} frames` : ` above ${baseline.toFixed(2)} px${current === undefined ? '' : ` (now ${current.toFixed(2)} px)`}`
+					return { label: 'Auto Focus', detail: `when the HFD rises ${percent} %${from}` }
+				}
 				case 'frames':
 					return { label: 'Auto Focus', detail: `${framesText(event.frames)} (every ${event.every} frames)`, time: estimate(event.at, zone) }
 				case 'minutes':

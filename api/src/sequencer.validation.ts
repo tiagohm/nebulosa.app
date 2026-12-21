@@ -81,6 +81,7 @@ export type SequencerIssueCode =
 	| 'mountParked'
 	| 'filtersWithoutOffsets'
 	| 'redundantTemperatureFocus'
+	| 'hfdFocusUnmeasured'
 	| 'outsideMountLimits'
 	| 'roofLeftOpen'
 	| 'coverLeftOpen'
@@ -338,6 +339,7 @@ export function validateStart(input: SequencerValidationInput): SequencerValidat
 	}
 
 	if (plan.triggers.autoFocus.afterTemperatureDelta !== undefined && plan.start.temperatureCompensation) warn({ code: 'redundantTemperatureFocus', message: 'Auto Focus after a temperature change and the temperature compensation both follow the temperature' })
+	if (plan.triggers.autoFocus.afterHfdIncrease !== undefined && !plan.settings.capture.measure) warn({ code: 'hfdFocusUnmeasured', message: 'Auto Focus on a rise of the HFD never runs: the light frames are not measured', remedy: 'Measure the frames in the capture settings of the plan' })
 	if (request.relations.mainFocalLength === undefined) warn({ code: 'noMainFocalLength', message: 'The main telescope of the setup has no focal length, so the frames of the run record no image scale', remedy: 'Enter the focal length of the main telescope in the Equipment Setup' })
 
 	return { errors, warnings, acknowledgements }

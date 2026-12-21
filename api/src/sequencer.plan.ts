@@ -18,7 +18,7 @@ import type { TargetCenteringRequest } from './targetcentering'
 // exposures seconds, local times 'HH:mm'.
 
 // Version of the plan schema; an export of another version is refused, never migrated.
-export const SEQUENCER_PLAN_SCHEMA_VERSION = 3
+export const SEQUENCER_PLAN_SCHEMA_VERSION = 4
 
 // Name of the export format of a plan file.
 export const SEQUENCER_PLAN_FORMAT = 'nebulosa.sequencer-plan'
@@ -212,6 +212,10 @@ export interface SequencerAutoFocusTriggers {
 	readonly afterMinutes?: number
 	// Change of the temperature since, in °C; absent applies none.
 	readonly afterTemperatureDelta?: number
+	// Rise of the half-flux diameter of the light frames through one filter and binning since: the median of the latest
+	// frames over the median of the first ones, by more than percent (> 0); frames is how many each median takes (>= 1).
+	// Only frames Frame Metrics measured count, so it needs capture.measure. Absent applies none.
+	readonly afterHfdIncrease?: { readonly percent: number; readonly frames: number }
 	// After a meridian flip that did not refocus itself.
 	readonly afterFlip: boolean
 	// At the first use of each filter in the run, when the setup has no focus offsets.

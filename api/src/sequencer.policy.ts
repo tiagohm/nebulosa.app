@@ -462,9 +462,7 @@ export function nextBlock(target: SequencerTarget, acquired: Readonly<Record<str
 // measured any.
 export function frameOverhead(state: Pick<SequencerRunState, 'overheads'>) {
 	if (state.overheads.length === 0) return DEFAULT_FRAME_OVERHEAD
-	const sorted = state.overheads.toSorted((a, b) => a - b)
-	const middle = Math.floor(sorted.length / 2)
-	return sorted.length % 2 === 0 ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
+	return medianBySelectionOf(state.overheads.slice())
 }
 
 // Fewest stars a light frame was measured over for its HFD to count toward the HFD criterion of Auto Focus; below it,

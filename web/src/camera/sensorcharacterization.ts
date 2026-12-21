@@ -1,6 +1,6 @@
 import type { SensorCharacterizationRecord, SensorCharacterizationRequest, SensorCharacterizationSessionSummary, SensorCharacterizationState, SensorGainSetting, SensorLightSource, SensorPlaneCharacterization, ServerEvent } from 'api'
 import { nanoid } from 'nanoid'
-import { medianOf } from 'nebulosa/src/math/numerical/statistics'
+import { medianBySelectionOf } from 'nebulosa/src/math/numerical/statistics'
 import { proxy } from 'valtio'
 import { formatFixed, formatPercent, formatTemperature, MISSING } from '../format'
 import { type ApiFetch, browserFetch, deviceUrl, jsonInit, responseError } from '../http'
@@ -334,8 +334,8 @@ export interface SensorSummaryFigures {
 
 // Returns the median of the defined values, or undefined without one.
 function medianOfDefined(values: readonly (number | undefined)[]) {
-	const defined = values.filter((value): value is number => value !== undefined && Number.isFinite(value)).toSorted((a, b) => a - b)
-	return defined.length > 0 ? medianOf(defined) : undefined
+	const defined = values.filter((value): value is number => value !== undefined && Number.isFinite(value))
+	return defined.length > 0 ? medianBySelectionOf(defined) : undefined
 }
 
 // Returns what the table of results shows of a characterization.

@@ -9,7 +9,7 @@ import { abortableDelay, abortReason } from 'nebulosa/src/devices/orchestration/
 import { type ResourceRequest, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import type { FlatPlane } from 'nebulosa/src/imaging/analysis/flat/types'
 import { numericKeyword } from 'nebulosa/src/io/formats/fits/util'
-import { medianOf } from 'nebulosa/src/math/numerical/statistics'
+import { medianBySelectionOf } from 'nebulosa/src/math/numerical/statistics'
 import type { CameraCapturer } from 'nebulosa/src/observation/capture/capture'
 import { type CameraCaptureStart, type CameraCaptureTime, DEFAULT_CAMERA_CAPTURE_START, SYSTEM_CAMERA_CAPTURE_CLOCK } from 'nebulosa/src/observation/capture/types'
 import type { DarkFrameRegistration } from './calibrationlibrary'
@@ -1251,7 +1251,7 @@ function medianLevels(frames: readonly (readonly DarkPlaneMeasurement[])[]) {
 		}
 	}
 
-	return Object.fromEntries(Array.from(levels, ([plane, values]) => [plane, medianOf(Float64Array.from(values).sort())]))
+	return Object.fromEntries(Array.from(levels, ([plane, values]) => [plane, medianBySelectionOf(values)]))
 }
 
 // Returns the response refusing a plan on the devices of a session, or undefined when they can run it. These are facts

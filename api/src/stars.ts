@@ -1,6 +1,6 @@
 import type { Image } from 'nebulosa/src/imaging/model/types'
 import type { DetectedStar, DetectStarOptions } from 'nebulosa/src/imaging/stars/detector'
-import { medianOf } from 'nebulosa/src/math/numerical/statistics'
+import { medianBySelectionOf } from 'nebulosa/src/math/numerical/statistics'
 import { type AnalysisCompletion, type AnalysisEntry, type AnalysisJob, type AnalysisJobState, AnalysisScheduler } from './analysis'
 import { errorResponse } from './http'
 import type { DocumentSize, ImageStore } from './images'
@@ -245,8 +245,7 @@ export function aggregateHfd(stars: readonly DetectedStar[], accepted: readonly 
 	const hfds: number[] = []
 	for (let i = 0; i < stars.length; i++) if (accepted[i]) hfds.push(stars[i].hfd)
 	if (hfds.length < MIN_AGGREGATE_STARS) return undefined
-	hfds.sort((a, b) => a - b)
-	return medianOf(hfds)
+	return medianBySelectionOf(hfds)
 }
 
 // Returns the key of an equivalent detection: the same image, detector settings, and acceptance criteria.

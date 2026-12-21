@@ -1,5 +1,5 @@
 import type { CaptureFramePage, CaptureFramesSnapshot, CaptureFrameSummary, CaptureSourceSummary, ConnectionStatus, ServerEvent } from 'api'
-import { medianOf } from 'nebulosa/src/math/numerical/statistics'
+import { medianBySelectionOf } from 'nebulosa/src/math/numerical/statistics'
 import { proxy, ref } from 'valtio'
 import { type Connection, serverOf } from '../connection/connection'
 import { type ApiFetch, browserFetch, responseError } from '../http'
@@ -88,7 +88,7 @@ export function frameDeviation(frames: readonly CaptureFrameSummary[], frame: Ca
 
 	values.set(frame.frameId, hfd)
 	if (values.size < DEVIATION_MIN_FRAMES) return undefined
-	const median = medianOf(Array.from(values.values()).sort((a, b) => a - b))
+	const median = medianBySelectionOf(Array.from(values.values()))
 	return median > 0 ? { ratio: hfd / median - 1, median, count: values.size } : undefined
 }
 

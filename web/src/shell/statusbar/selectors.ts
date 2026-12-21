@@ -1,5 +1,4 @@
 import type { CameraCapabilities, CapturePhase, CaptureSession, CoverState, DeviceSummary, DomeState, FlatPanelState, FocuserState, GuidingSessionSummary, MountState, OperationKind, OperationProgress, OperationRecord, RotatorState, WeatherState, WheelState, SequencerRunSnapshot } from 'api'
-import { formatDEC, formatRA, normalizeAngle } from 'nebulosa/src/math/units/angle'
 import type { AutoFocusRuntime } from '../../camera/autofocus'
 import { type CaptureRuntime, cameraKey, captureRunning, frameProgress } from '../../camera/capture'
 import type { DarkLibraryWizardRuntime } from '../../camera/darklibrarywizard'
@@ -26,6 +25,7 @@ import type { ServerLink } from '../../notifications/notifications'
 import { OPERATION_LABELS } from '../../operations'
 import { DEFAULT_STATUS_CHIPS, type StatusChipField, type StatusChipRole } from '../../profile/schema'
 import { runActivity } from '../../sequencer/sequencer'
+import { formatDeclination, formatRightAscension } from '../../sky/format'
 import type { IconName } from '../../ui/Icon'
 
 // Pure view-model selectors of the status bar. Every selector is scoped to the active profile's open server
@@ -470,7 +470,7 @@ export function mountChip(state: (Pick<MountState, 'parking' | 'homing' | 'slewi
 	const motion = mountMotion(state)
 	const status = mountStateWord(state)
 	const { rightAscension, declination } = state
-	const position = rightAscension !== undefined && declination !== undefined ? [formatRA(normalizeAngle(rightAscension), false), formatDEC(declination, false)] : undefined
+	const position = rightAscension !== undefined && declination !== undefined ? [formatRightAscension(rightAscension, 0), formatDeclination(declination, 0)] : undefined
 	const coordinates = position?.join(' ')
 	return {
 		...chipReading({ status, coordinates }, fields, motion ? 'active' : status === 'Tracking' ? 'ok' : 'idle'),

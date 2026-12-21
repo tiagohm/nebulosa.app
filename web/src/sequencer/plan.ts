@@ -250,10 +250,11 @@ const ANGLE_SEPARATORS = /[\s:hdms°'"′″]+/
 const NUMERIC_ANGLE = /^\d+(\.\d+)?$/
 
 // Returns the angle (radians) of a text that is wholly one, typed as one to three parts of degrees, or of hours when hours
-// is set ("13 02 00", "13:02", "-72 04 53.2", "12.5"); undefined for anything else, such as "13 2x 00", which never yields
-// the angle of its leading parts. A right ascension is brought into [0, 2π), a declination into [−π/2, π/2].
+// is set ("13 02 00", "13:02", "-72 04 53.2", "12.5", "13h 02m 00s", "−72° 04′ 53.2″"); undefined for anything else, such
+// as "13 2x 00", which never yields the angle of its leading parts. A right ascension is brought into [0, 2π), a
+// declination into [−π/2, π/2].
 export function strictAngle(text: string, hours: boolean): number | undefined {
-	const trimmed = text.trim()
+	const trimmed = text.trim().replaceAll('−', '-')
 	if (!ANGLE_CHARACTERS.test(trimmed)) return undefined
 	const parts = trimmed
 		.replace(/^[+-]/, '')

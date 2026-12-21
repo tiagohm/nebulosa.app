@@ -65,6 +65,15 @@ export interface EnclosureDeclaration {
 	readonly mounts: readonly string[]
 }
 
+// Site and clock sent to a mount each time it connects (mountsitesync.ts). Only the operator turns it on, for that mount,
+// through its own route: no save of the editable fields, import, merge, or default writes it.
+export interface MountSiteSyncSetting {
+	// Id of the observing site sent; a site deleted turns the setting off.
+	readonly siteId: string
+	// Whether the clock is sent with it, with the offset of the site's zone.
+	readonly clock: boolean
+}
+
 // Fingerprint of a device bound to a record, with the evidence it was last seen with.
 export interface EquipmentIdentity {
 	// Canonical fingerprint (deviceFingerprint).
@@ -105,6 +114,8 @@ export interface Equipment extends EquipmentFields {
 	readonly id: string
 	// Managed type of the main interface of its device.
 	readonly kind: EquipmentKind
+	// Site and clock sent to a mount when it connects; absent while the operator did not turn it on.
+	readonly siteSync?: MountSiteSyncSetting
 	// Revision of the editable fields, increased by every save.
 	readonly revision: number
 	// When it was created, Unix milliseconds (UTC).
@@ -184,7 +195,16 @@ export type EquipmentEvent =
 // - unidentified: the device has no fingerprint, or its fingerprint is held by another present device.
 // - linked: the device is already linked to a record.
 // - assigned: an equipment setup of the profile assigns the record.
-export type EquipmentErrorCode = 'notFound' | 'conflict' | 'nameTaken' | 'inUse' | 'armed' | 'present' | 'unidentified' | 'linked' | 'assigned'
+// - notMount: the record is not a mount, which alone sends a site on connect.
+export type EquipmentErrorCode = 'notFound' | 'conflict' | 'nameTaken' | 'inUse' | 'armed' | 'present' | 'unidentified' | 'linked' | 'assigned' | 'notMount'
+
+// Body of PUT /api/equipment/:id/site-sync, which turns on or off the site and clock sent to a mount when it connects.
+export interface EquipmentSiteSyncRequest {
+	// Site and clock sent; absent turns it off.
+	readonly siteSync?: MountSiteSyncSetting
+	// Revision the record was edited from.
+	readonly revision: number
+}
 
 // Body of POST /api/equipment/:id/merge: the record that absorbs the one of the route.
 export interface EquipmentMergeRequest {
@@ -323,6 +343,8 @@ interface EquipmentRow {
 	readonly sensor: string | null
 	readonly limits: string | null
 	readonly enclosure: string | null
+	readonly site_sync_site_id: string | null
+	readonly site_sync_clock: number
 	readonly archived: number
 	readonly revision: number
 	readonly created_at: number
@@ -364,6 +386,7 @@ interface EquipmentEntry {
 	sensor?: EquipmentSensor
 	limits?: MountLimitDeclaration
 	enclosure?: EnclosureDeclaration
+	siteSync?: MountSiteSyncSetting
 	archived: boolean
 	revision: number
 	readonly createdAt: number
@@ -436,7 +459,7 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 		const { db } = this.database
 		const records = new Map<string, EquipmentEntry>()
 
-		for (const row of db.query<EquipmentRow, []>('SELECT equipment_id, kind, name, notes, sensor, limits, enclosure, archived, revision, created_at FROM equipment ORDER BY sort_order, created_at').all()) {
+		for (const row of db.query<EquipmentRow, []>('SELECT equipment_id, kind, name, notes, sensor, limits, enclosure, site_sync_site_id, site_sync_clock, archived, revision, created_at FROM equipment ORDER BY sort_order, created_at').all()) {
 			records.set(row.equipment_id, {
 				id: row.equipment_id,
 				kind: row.kind,
@@ -445,6 +468,7 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 				...(row.sensor !== null && { sensor: JSON.parse(row.sensor) as EquipmentSensor }),
 				...(row.limits !== null && { limits: JSON.parse(row.limits) as MountLimitDeclaration }),
 				...(row.enclosure !== null && { enclosure: JSON.parse(row.enclosure) as EnclosureDeclaration }),
+				...(row.site_sync_site_id !== null && { siteSync: { siteId: row.site_sync_site_id, clock: row.site_sync_clock === 1 } }),
 				archived: row.archived === 1,
 				revision: row.revision,
 				createdAt: row.created_at,
@@ -491,6 +515,44 @@ export class EquipmentRegistry implements EquipmentResolver, DeviceEquipment {
 	// Returns the declared limits of a mount record, or undefined when it has none or is no record.
 	mountLimits(id: string): MountLimitDeclaration | undefined {
 		return this.#load().get(id)?.limits
+	}
+
+	// Returns the site and clock sent to a mount record when it connects, or undefined while it is off or is no record.
+	siteSyncOf(id: string): MountSiteSyncSetting | undefined {
+		return this.#load().get(id)?.siteSync
+	}
+
+	// Turns the site and clock sent to a mount record when it connects on (siteSync) or off (undefined) from revision, saved
+	// at now (Unix ms) under a new revision. notFound for an unknown record or site, notMount for a record of another kind.
+	saveSiteSync(id: string, siteSync: MountSiteSyncSetting | undefined, revision: number, now: number = this.#now()): EquipmentOutcome<Equipment> {
+		const entry = this.#load().get(id)
+		if (!entry) return { status: 'notFound' }
+		if (entry.kind !== 'mount') return { status: 'notMount' }
+		if (entry.revision !== revision) return { status: 'conflict', current: this.#published(entry) }
+		const { db } = this.database
+
+		const saved = this.database.write(() => {
+			if (siteSync && !db.query('SELECT 1 FROM observing_sites WHERE id = ?').get(siteSync.siteId)) return false
+			db.query('UPDATE equipment SET site_sync_site_id = ?, site_sync_clock = ?, revision = ?, updated_at = ? WHERE equipment_id = ?').run(siteSync?.siteId ?? null, siteSync?.clock ? 1 : 0, revision + 1, now, id)
+			return true
+		})
+
+		if (!saved) return { status: 'notFound' }
+		if (siteSync) entry.siteSync = { siteId: siteSync.siteId, clock: siteSync.clock }
+		else delete entry.siteSync
+		entry.revision = revision + 1
+		const value = this.#published(entry)
+		this.options.listener?.({ type: 'equipment:updated', equipment: value })
+		return { status: 'saved', value }
+	}
+
+	// Forgets the site sync of the mounts that sent a site deleted, which the database already turned off, and publishes
+	// them.
+	siteRemoved(siteId: string) {
+		const affected = Array.from(this.#load().values()).filter((entry) => entry.siteSync?.siteId === siteId)
+		if (affected.length === 0) return
+		this.#forget()
+		for (const { id } of affected) this.options.listener?.({ type: 'equipment:updated', equipment: this.#published(this.#load().get(id)!) })
 	}
 
 	// Returns the declared enclosure of a dome record, or undefined when it has none or is no record.
@@ -1103,6 +1165,8 @@ function refusedResponse(outcome: Exclude<EquipmentOutcome<unknown>, { readonly 
 			return errorResponse('The device is already linked to an equipment', 409, 'linked' satisfies EquipmentErrorCode)
 		case 'assigned':
 			return errorResponse('An equipment setup of the profile assigns this equipment', 409, 'assigned' satisfies EquipmentErrorCode)
+		case 'notMount':
+			return errorResponse('Only a mount is sent a site on connect', 409, 'notMount' satisfies EquipmentErrorCode)
 	}
 }
 
@@ -1134,6 +1198,14 @@ export function createEquipmentRoutes(registry: EquipmentRegistry) {
 			DELETE: (req) => {
 				const outcome = registry.remove(req.params.id)
 				return outcome.status === 'inUse' || outcome.status === 'armed' ? refusedResponse(outcome) : new Response(undefined, { status: 204 })
+			},
+		},
+		'/api/equipment/:id/site-sync': {
+			// Turns on or off the site and clock sent to a mount when it connects (EquipmentSiteSyncRequest); responds with the
+			// record (Equipment). 404 for an unknown record or site, 409 conflict with the current one, 409 notMount.
+			PUT: async (req) => {
+				const { siteSync, revision } = (await req.json()) as EquipmentSiteSyncRequest
+				return outcomeResponse(registry.saveSiteSync(req.params.id, siteSync, revision), (value) => Response.json(value))
 			},
 		},
 		'/api/equipment/:id/bind': {

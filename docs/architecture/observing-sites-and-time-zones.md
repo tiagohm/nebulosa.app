@@ -17,14 +17,14 @@ This mechanism gives them one source and one rule, so every screen of a profile 
 - The site editor sets coordinates with the [World Map](world-map.md).
 - The [Sky Map](sky-map.md), the [Sun Inspector](sun-inspector.md), the [Moon Inspector](moon-inspector.md), the [Observing Planner](observing-planner.md), the [Jupiter](jupiter-observing-planner.md), [Saturn](saturn-observing-planner.md), and [Planet](planet-observing-planner.md) Observing Planners, [Planetary Events](planetary-events.md), [Meteor Showers](meteor-showers.md), [Astro Weather](astro-weather.md), [Close Approaches](close-approaches.md), and [iPolar](ipolar.md) observe from the active site.
 - The [Solar Eclipse Map](solar-eclipse-map.md), the [Lunar Eclipse Map](lunar-eclipse-map.md), and the [Astronomical Time Converter](astronomical-time-converter.md) may choose a place and zone of their own, kept in tab memory.
-- The mount reports its own site, which equals a saved site only once Send Active Site to Mount wrote it.
+- The mount reports its own site, which equals a saved site only once Send Active Site to Mount wrote it, or the server sent it on connect for a mount whose equipment the operator chose that site for ([Equipment Control](equipment-control.md)); deleting the site turns that off.
 - The horizon of a site holds the mounts at its position through the [Mount Limits](mount-limits.md), and the [Sky Map](sky-map.md) and the [Observing Planner](observing-planner.md) draw and keep it.
 
 ## Rules and Limitations
 
 - No active site is a valid state, and then nothing assumes a place.
 - The catalog is shared by every profile, tab, and browser; names and coordinates may repeat.
-- Selecting, editing, or deleting a site changes the workspace only: no device is commanded, and a running operation keeps the place it started with.
+- Selecting, editing, or deleting a site changes the workspace only: no device is commanded, and a running operation keeps the place it started with; a mount sent a site on connect gets its current coordinates the next time it connects.
 - A zone is always an IANA identifier chosen by a person; the map sets coordinates, never the zone.
 - A horizon is a list of points, an azimuth and the altitude the sky is open at there, interpolated linearly around the circle; it is typed or imported from a horizon file, and no horizon is the open sky down to 0°.
 - A tool's own place and zone are never written to the profile or a site.

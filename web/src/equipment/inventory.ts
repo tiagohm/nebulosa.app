@@ -1,4 +1,4 @@
-import type { CameraSensor, DeviceResolution, DeviceSummary, Equipment, EquipmentBindRequest, EquipmentCreateFields, EquipmentCreateRequest, EquipmentFields, EquipmentKind, EquipmentSensor, EquipmentSnapshot, ServerEvent } from 'api'
+import type { CameraSensor, DeviceResolution, DeviceSummary, Equipment, EquipmentBindRequest, EquipmentCreateFields, EquipmentCreateRequest, EquipmentFields, EquipmentKind, EquipmentSensor, EquipmentSnapshot, MountSiteSyncSetting, ObservingSite, ServerEvent } from 'api'
 import { proxy } from 'valtio'
 import { formatPixelSize } from '../format'
 import { type ApiFetch, browserFetch, jsonInit, responseError } from '../http'
@@ -272,6 +272,26 @@ export function checkEquipmentFields(state: { readonly equipment: readonly Pick<
 // message of a refusal, such as another tab having saved it first.
 export function saveEquipment(id: string, fields: EquipmentFields, revision: number, request: ApiFetch = browserFetch) {
 	return command(`/api/equipment/${encodeURIComponent(id)}`, jsonInit('PUT', { ...fields, revision }), request)
+}
+
+// Turns on (siteSync) or off (undefined) the site and clock sent to a mount equipment when it connects, edited from
+// revision; the server publishes the record. Returns the error message of a refusal, such as another tab having saved it
+// first or the site having been deleted.
+export function saveSiteSync(id: string, siteSync: MountSiteSyncSetting | undefined, revision: number, request: ApiFetch = browserFetch) {
+	return command(`/api/equipment/${encodeURIComponent(id)}/site-sync`, jsonInit('PUT', { ...(siteSync && { siteSync }), revision }), request)
+}
+
+// Returns the words of what a mount equipment is sent when it connects, such as "Site and clock sent on connect:
+// Itabirito", or undefined while it is off; a site no longer saved reads as unknown.
+export function siteSyncText(siteSync: MountSiteSyncSetting | undefined, sites: readonly Pick<ObservingSite, 'id' | 'name'>[]) {
+	if (!siteSync) return undefined
+	const name = sites.find((site) => site.id === siteSync.siteId)?.name ?? 'an unknown site'
+	return `${siteSync.clock ? 'Site and clock' : 'Site'} sent on connect: ${name}`
+}
+
+// Returns the names of the mount equipment that send a site when they connect, for the confirmation of its deletion.
+export function mountsSendingSite(equipment: readonly Pick<Equipment, 'kind' | 'name' | 'siteSync'>[], siteId: string) {
+	return equipment.filter((entry) => entry.kind === 'mount' && entry.siteSync?.siteId === siteId).map((entry) => entry.name)
 }
 
 // Returns the sensor a camera device reports as an equipment declares it (pixels, micrometers), or undefined.

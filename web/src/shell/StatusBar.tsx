@@ -7,9 +7,10 @@ import { controlRuntime, watchedDeviceState } from '../equipment-control/control
 import { domeSlavingKey, domeSlavingState } from '../equipment-control/domeslaving'
 import { focusCompensationKey, focusCompensationState } from '../equipment-control/focuscompensation'
 import { roleDevice, roleStatus } from '../equipment/equipment'
-import { equipmentOf, inventoryState } from '../equipment/inventory'
+import { equipmentOf, inventoryState, siteSyncText } from '../equipment/inventory'
 import { roleBadge, roleDefinition, roleIcon } from '../equipment/roles'
 import { useActiveServerIds, useClosedEquipment, useWatchedDevices } from '../equipment/useEquipment'
+import { siteState } from '../location/site'
 import { useActiveSite, useDisplayZone } from '../location/useLocation'
 import { notificationsState } from '../notifications/notifications'
 import { operationsState } from '../operations'
@@ -168,6 +169,7 @@ export function StatusBar() {
 	const mountState = watchedDeviceState(control, 'mount', mount)
 	const monitor = mount ? meridianFlip.monitors[monitorKey(mount.connectionId, mount.id)] : undefined
 	const { equipment } = useSnapshot(inventoryState)
+	const { sites } = useSnapshot(siteState)
 	const arm = setupSafetyArm(safety.arms, safetyAnchor(setup)?.equipmentId)
 	// Names of the sources of the arm that do not read safe, by the device listed, else the equipment.
 	const unsafeSources = arm ? unsafeSafetySources(arm).map((source) => devices.devices.find((device) => device.connectionId === arm.connectionId && device.id === source.deviceId)?.name ?? equipmentOf(equipment, source.equipmentId)?.name ?? source.deviceId) : []
@@ -191,7 +193,8 @@ export function StatusBar() {
 		const device = roleDevice(setup, role, devices)
 		const domeFollowing = role === 'DOME' && device !== undefined && domeSlaving.slavings[domeSlavingKey(device.connectionId, device.id)] !== undefined
 		const focuserCompensating = role === 'FOCUSER' && device !== undefined && focusCompensation.compensations[focusCompensationKey(device.connectionId, device.id)] !== undefined
-		const value = deviceChip(role, status, device, control, { capture: role === 'MAIN_CAMERA' ? capture : undefined, domeFollowing, focuserCompensating }, preferences.fields)
+		const mountSiteSync = role === 'MOUNT' ? siteSyncText(equipmentOf(equipment, device?.equipmentId)?.siteSync, sites) : undefined
+		const value = deviceChip(role, status, device, control, { capture: role === 'MAIN_CAMERA' ? capture : undefined, domeFollowing, focuserCompensating, mountSiteSync }, preferences.fields)
 		// A mount moved by an operation the driver does not report yet is moving too.
 		const moving = role === 'MOUNT' && status === 'connected' && device ? value.moving || mountMoving(mountState, running, device) : value.moving
 		chips.push({

@@ -455,6 +455,28 @@ describe('mount limits', () => {
 	})
 })
 
+describe('mount site sync', () => {
+	test('a site not sent is a warning opening the mount, and a site sent or unchanged notifies nothing', () => {
+		const classifier = new NotificationClassifier(() => undefined)
+		const event = (outcome: Extract<ServerEvent, { type: 'mountSiteSync:updated' }>['outcome'], patch: object = {}): ServerEvent => ({ type: 'mountSiteSync:updated', connectionId: 'c', deviceId: 'mnt', mountName: 'EQ6', outcome, siteName: 'Itabirito', site: false, clock: false, at: 7, ...patch })
+		expect(classifier.classify(event('failed', { message: 'The driver refused it' }))).toEqual([
+			{
+				key: 'mountSiteSync:c:mnt:7',
+				level: 'warning',
+				code: 'mountSiteSync.failed',
+				title: 'Site not sent to the mount',
+				message: 'EQ6 refused Itabirito: The driver refused it.',
+				source: { kind: 'mountSiteSync', connectionId: 'c', endpoint: undefined, deviceId: 'mnt' },
+				target: { kind: 'equipment', connectionId: 'c', deviceId: 'mnt' },
+			},
+		])
+		expect(classifier.classify(event('ignored', { site: true }))).toMatchObject([{ code: 'mountSiteSync.ignored', title: 'Mount kept another site' }])
+		expect(classifier.classify(event('siteMissing', { siteName: undefined }))).toMatchObject([{ code: 'mountSiteSync.siteMissing' }])
+		expect(classifier.classify(event('sent', { site: true }))).toEqual([])
+		expect(classifier.classify(event('unchanged'))).toEqual([])
+	})
+})
+
 describe('meridian flip monitor', () => {
 	function transition(kind: MeridianFlipTransition['kind'], overrides: Partial<MeridianFlipTransition> = {}): ServerEvent {
 		return { type: 'meridianFlip:transition', epoch: 'e', transition: { transitionId: `t-${kind}`, kind, monitorId: 'm', connectionId: 'c', deviceId: 'mnt', contextId: 'x', episodeId: 'p', revision: 1, at: 0, phase: 'windowOpen', mechanical: 'flipCandidate', pierSide: 'WEST', ...overrides } }

@@ -68,6 +68,11 @@ CREATE TABLE equipment (
 	-- Enclosure a dome declares (EnclosureDeclaration): a roll-off roof and the equipment ids of the mounts under it; NULL
 	-- for a dome, or when nobody declared it.
 	enclosure TEXT CHECK (enclosure IS NULL OR json_valid(enclosure)),
+	-- Observing site a mount is sent when it connects (MountSiteSync), which only the operator turns on for that mount; NULL
+	-- while it is off, for any other kind, and once the site is deleted.
+	site_sync_site_id TEXT REFERENCES observing_sites (id) ON DELETE SET NULL,
+	-- Whether the clock is sent with that site (1) or not (0); ignored while site_sync_site_id is NULL.
+	site_sync_clock INTEGER NOT NULL DEFAULT 0 CHECK (site_sync_clock IN (0, 1)),
 	-- Whether it is hidden from the choices of the Equipment Setup and the imports (1) or not (0); what refers to it keeps it.
 	archived INTEGER NOT NULL CHECK (archived IN (0, 1)),
 	-- Position in the list, ascending.

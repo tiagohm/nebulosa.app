@@ -18,11 +18,13 @@ It is the operator's place for direct manual control and inspection of each devi
 - Device links of the camera operations, [Mount Remote Control](mount-remote-control.md), the [Mount Pointing Model](mount-pointing-model.md), the status bar, and [Notifications](notifications.md) open a device here.
 - Its Overview shows the readiness of the rig (the site, the connections, the devices of the setup connected, the cooling, what asks for attention, Safety), each item opening what fixes it, over the devices of the roles of the active profile's Equipment Setup ([Equipment Identity](equipment-identity.md)), with the live reading each device header shows, and the connected devices of no role; choosing one shows it in Devices. It is a view: it connects and commands nothing.
 - Its manual Flip only moves the mount and links to [Meridian Flip](meridian-flip.md).
+- The server sends a mount the [observing site](observing-sites-and-time-zones.md), and with it the clock, that the operator chose for its equipment ([Equipment Identity](equipment-identity.md)) each time it connects (`api/src/mountsitesync.ts`), through the same commands as the controls, and warns of a failure through [Notifications](notifications.md); the controls and the status bar say while it is on.
 - A filter change of the setup's Filter Wheel applies the [Focus Offsets](focus-offsets.md) of the setup, moving its Focuser too, unless the operator unchecks it for that change; a change to the [Dark Filter](dark-filter.md) carries none.
 
 ## Rules and Limitations
 
 - Opening the page, switching devices, or reloading never connects, disconnects, or commands anything.
+- Nothing is sent to a mount on connect unless the operator turned it on for that mount; then only what differs is sent, the site by the toolkit's `sameSite` and the clock when it is off by a few seconds or has another offset, never while an operation holds the mount, which is checked again once when an operation of it ends. A driver that keeps another site is warned about once, not sent it again. The clock suspends the pointing corrections, as a sent clock always does; some drivers re-initialize on a new site.
 - The overview of the roles is not a status surface: it raises nothing and the status bar stays the only global status.
 - Command controls are disabled while a command of the device is in flight or an operation holds it; stop buttons never are.
 - Fields that type a request follow the value the device reports until the operator edits them, so a command never starts from a value read when the page opened.

@@ -19,6 +19,7 @@ import type { MeridianFlipTransition } from './meridianflip'
 import type { MeridianFlipExecution } from './meridianflipexecutor'
 import type { MeridianFlipExecutorErrorCode } from './meridianflipexecutor.policy'
 import type { MountPointingSessionSummary } from './mountpointing.sessions'
+import type { MountSiteSyncEvent, MountSiteSyncOutcome } from './mountsitesync'
 import type { DeviceNameResolver } from './operationhistory'
 import type { OperationDevice, OperationKind, OperationRecord } from './operations'
 import type { SafetyStepKind, SafetyTransition } from './safety'
@@ -81,7 +82,7 @@ export type NotificationTarget =
 
 // What a notification is about.
 export interface NotificationSource {
-	// Service that reported the occurrence: connection, capture, liveStacking, autofocus, tppa, ipolar, mountPointing, targetCentering, flatWizard, darkLibraryWizard, sensorCharacterization, calibrationLibrary, spiceKernels, guiding, darv, meridianFlip (the Monitor and the Executor), safety, weather, mountLimits, domeSlaving, focusCompensation, matchedFlats, sequencer, campaign, operation, or indi (a global message of an INDI server).
+	// Service that reported the occurrence: connection, capture, liveStacking, autofocus, tppa, ipolar, mountPointing, targetCentering, flatWizard, darkLibraryWizard, sensorCharacterization, calibrationLibrary, spiceKernels, guiding, darv, meridianFlip (the Monitor and the Executor), safety, weather, mountLimits, mountSiteSync, domeSlaving, focusCompensation, matchedFlats, sequencer, campaign, operation, or indi (a global message of an INDI server).
 	readonly kind: string
 	// Id of the connection involved; absent for an application-wide notification.
 	readonly connectionId?: string
@@ -244,6 +245,15 @@ const COMMAND_TEXT: Readonly<Record<string, string>> = {
 	warm: 'warm-up',
 }
 
+// Title and message of each outcome of a site sync on connect that is a warning; the others notify nothing.
+const MOUNT_SITE_SYNC_WARNINGS: Readonly<Partial<Record<MountSiteSyncOutcome, { readonly title: string; readonly message: (event: MountSiteSyncEvent) => string }>>> = {
+	siteMissing: { title: 'Site not sent to the mount', message: (event) => `${event.mountName} connected, and the site it is sent on connect was deleted. Choose another site in its Configuration.` },
+	busy: { title: 'Site not sent to the mount', message: (event) => `${event.mountName} was busy when it connected, so ${event.siteName ?? 'its site'} was not sent.` },
+	failed: { title: 'Site not sent to the mount', message: (event) => `${event.mountName} refused ${event.site ? 'the clock' : (event.siteName ?? 'its site')}: ${event.message ?? 'no reason given'}.` },
+	ignored: { title: 'Mount kept another site', message: (event) => `${event.mountName} still reports another site after ${event.siteName ?? 'its site'} was sent; its driver may ignore it.` },
+	zoneInvalid: { title: 'Clock not sent to the mount', message: (event) => `The time zone of ${event.siteName ?? 'the site'} is not known, so the clock of ${event.mountName} was not sent.` },
+}
+
 // Words of the end of a temperature compensation that was neither disabled nor released, by its reason, from the name of the focuser and the
 // error of a failed move.
 const FOCUS_COMPENSATION_ENDS: Readonly<Record<Exclude<FocusCompensationEndReason, 'disabled' | 'released'>, (focuser: string, error?: string) => string>> = {
@@ -380,6 +390,21 @@ export class NotificationClassifier {
 								target: { kind: 'equipment', connectionId: event.connectionId, deviceId: event.deviceId },
 							},
 						]
+			case 'mountSiteSync:updated': {
+				const words = MOUNT_SITE_SYNC_WARNINGS[event.outcome]
+				if (!words) return []
+				return [
+					{
+						key: `mountSiteSync:${event.connectionId}:${event.deviceId}:${event.at}`,
+						level: 'warning',
+						code: `mountSiteSync.${event.outcome}`,
+						title: words.title,
+						message: words.message(event),
+						source: { kind: 'mountSiteSync', connectionId: event.connectionId, endpoint: this.#endpoints.get(event.connectionId), deviceId: event.deviceId },
+						target: { kind: 'equipment', connectionId: event.connectionId, deviceId: event.deviceId },
+					},
+				]
+			}
 			case 'mountLimits:stopped':
 				return [
 					{

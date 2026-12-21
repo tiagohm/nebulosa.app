@@ -28,12 +28,14 @@ import { controlRuntime, deviceStateOf, sendCommand, startCommand } from '../con
 import { mountSiteDiffers } from '../mountSite'
 import { CollapsedSection, type InterfaceProps } from '../parts'
 import { SendSiteButton } from '../SendSiteButton'
+import { SiteSyncControl } from '../SiteSyncControl'
 import { firstReason, useBusyReason } from '../useControl'
 
 // Controls of a mount: where it points, a coordinate to go to, flip to, or sync on, tracking and its rate, the
 // manual-motion speed, and park and home; then, collapsed, the commands that redefine its references (set home, set
 // park) and the site and clock it uses, opened by itself while its site is another place than the active one, which the
-// warning beside its position also offers to send (SendSiteButton). Its
+// warning beside its position also offers to send (SendSiteButton), with the site and clock it is sent each time it
+// connects (SiteSyncControl). Its
 // state and the stop of its motion are in the header of the device. Every value shown is the one the mount reports;
 // a command only says it was sent until the mount reports its effect. Manual motion stays in the Mount Nudge operation
 // of a Capture camera tab, reached from here.
@@ -214,6 +216,7 @@ export function MountControls({ device }: InterfaceProps) {
 						Send Computer Clock
 					</ConfirmButton>
 				</Actions>
+				<SiteSyncControl device={device} />
 				{(mount.canSetHome || mount.canSetPark) && (
 					<Actions>
 						{mount.canSetHome && (

@@ -14,6 +14,7 @@ import { CaptureFilters } from './capturefilter'
 import { CaptureFrameRegistry, createCaptureFrameRoutes } from './captureframes'
 import { CameraCaptures, createCaptureRoutes } from './captures'
 import { CloseApproachesService, createCloseApproachRoutes } from './closeapproaches'
+import { findDevice } from './commands'
 import { type ConnectionStatus, type ConnectRequest, connectionId, connections, createConnectionRoutes, savedConnectRequest } from './connection'
 import { createAlpacaDiscoveryRoutes } from './connection.discovery'
 import { SqliteOpenConnectionStore } from './connection.store'
@@ -75,6 +76,7 @@ import { createMountPointingRoutes, MountPointingSessions } from './mountpointin
 import { PointingModelStore } from './mountpointing.store'
 import { createMountRemoteControlRoutes, MountRemoteControlService } from './mountremotecontrol'
 import { createMountRoutes, MountCommands } from './mounts'
+import { MountSiteSync } from './mountsitesync'
 import { createNightReportRoutes, NightReportService } from './nightreport'
 import { createNotificationRoutes, NotificationService } from './notifications'
 import { createNotificationForwardingRoutes, NOTIFICATION_SECRET_KEY_VARIABLE, NotificationForwarder } from './notifications.forwarding'
@@ -1284,10 +1286,12 @@ export type {
 	EquipmentMergeRequest,
 	EquipmentProfileRequest,
 	EquipmentSaveRequest,
+	EquipmentSiteSyncRequest,
 	EquipmentSensor,
 	EquipmentSnapshot,
 	EquipmentUnlinkRequest,
 	EquipmentUsage,
+	MountSiteSyncSetting,
 } from './equipment'
 export type { CameraModel, CameraModelCatalog, TelescopeModel, TelescopeModelCatalog } from './equipmentcatalog.models'
 export type {
@@ -1331,7 +1335,10 @@ ssdRequests.useOnline(onlineServices.request)
 // its equipment setups and its removal change.
 const workspace = new Workspace(database, (event) => {
 	broadcast(event)
-	if (event.type === 'observingSite:removed') observatoryCameras.siteRemoved(event.id)
+	if (event.type === 'observingSite:removed') {
+		observatoryCameras.siteRemoved(event.id)
+		equipment.siteRemoved(event.id)
+	}
 	if (event.type === 'profile:removed') equipment.profileChanged(event.id)
 	else if (event.type === 'profile:updated') equipment.profileChanged(event.profile.id)
 })
@@ -1463,6 +1470,20 @@ events.subscribe((event) => mountLimits.consume(event))
 
 // Mount commands and nudge sessions over the devices of the open connections, whose GoTos a model in force corrects.
 const mounts = new MountCommands(connections.devices, (id) => connections.client(id), skyLocator, operations, broadcast, undefined, corrections, safetyInterlocks, mountLimits)
+
+// Site and clock sent to a mount when it connects, for the mounts whose equipment the operator turned it on for, through
+// the mount commands; its outcomes are published, and the notifications warn of the failed ones.
+const mountSiteSync = new MountSiteSync({
+	mount: (connectionId, deviceId) => findDevice({ devices: connections.devices, client: (id) => connections.client(id) }, connectionId, 'mount', deviceId),
+	equipmentOf: (connectionId, deviceId) => equipment.resolvedEquipment({ connectionId, deviceId }),
+	settingOf: (id) => equipment.siteSyncOf(id),
+	site: (id) => workspace.site(id),
+	available: (mount) => operations.available(mount),
+	setSite: (connectionId, deviceId, request) => mounts.setSite(connectionId, deviceId, request),
+	setTime: (connectionId, deviceId, request) => mounts.setTime(connectionId, deviceId, request),
+	publish,
+})
+events.subscribe((event) => mountSiteSync.consume(event))
 
 // LX200 and Stellarium listeners exposing the mounts of the open connections to planetarium programs, commanding them
 // through the shared commander of the mount commands; a listener stops with its mount or connection.

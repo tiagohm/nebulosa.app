@@ -286,9 +286,10 @@ export const RELATIVE_THRESHOLDS = [
 // Relative threshold an operator edits.
 export type RelativeThresholdKey = (typeof RELATIVE_THRESHOLDS)[number]['key']
 
-// Relative thresholds of the Typical preset: soft stars (HFD over 1.3 × the median), clouds or haze (fewer than half
-// the median stars), and trailing (eccentricity over 1.3 × the median).
-export const TYPICAL_RELATIVE_SELECTION: Readonly<Required<Pick<StackingRelativeSelection, 'maxHfdRatio' | 'minStarsRatio' | 'maxEccentricityRatio'>>> = { maxHfdRatio: 1.3, minStarsRatio: 0.5, maxEccentricityRatio: 1.3 }
+// Relative thresholds of the Typical preset: soft stars (HFD over 1.3 × the median) and clouds or haze (fewer than half
+// the median stars). Eccentricity is left out: round stars give a median near 0, over which a ratio rejects the ordinary
+// scatter of good frames.
+export const TYPICAL_RELATIVE_SELECTION: Readonly<Required<Pick<StackingRelativeSelection, 'maxHfdRatio' | 'minStarsRatio'>>> = { maxHfdRatio: 1.3, minStarsRatio: 0.5 }
 
 // Preset of the relative thresholds: none, Typical (TYPICAL_RELATIVE_SELECTION), or the operator's own.
 export type RelativePreset = 'off' | 'typical' | 'custom'

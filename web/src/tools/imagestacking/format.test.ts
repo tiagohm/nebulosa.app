@@ -52,9 +52,9 @@ describe('planning', () => {
 		const fields = { minStars: 0, minMedianSNR: 0, maxMedianHFD: 3, maxMedianEccentricity: 0, maxBackground: 0 }
 		expect(selectionOf(fields, none)).toEqual({ maxMedianHFD: 3 })
 		const typical = relativeFieldsOf('typical', none)
-		expect(typical).toEqual({ maxHfdRatio: 1.3, minStarsRatio: 0.5, maxEccentricityRatio: 1.3, maxBackgroundRatio: 0 })
+		expect(typical).toEqual({ maxHfdRatio: 1.3, minStarsRatio: 0.5, maxEccentricityRatio: 0, maxBackgroundRatio: 0 })
 		const selection = selectionOf(fields, typical)
-		expect(selection).toEqual({ maxMedianHFD: 3, relative: { maxHfdRatio: 1.3, minStarsRatio: 0.5, maxEccentricityRatio: 1.3 } })
+		expect(selection).toEqual({ maxMedianHFD: 3, relative: { maxHfdRatio: 1.3, minStarsRatio: 0.5 } })
 		expect(relativePreset(relativeFields(selection))).toBe('typical')
 		expect(relativePreset({ ...typical, maxBackgroundRatio: 2 })).toBe('custom')
 		expect(relativePreset(none)).toBe('off')

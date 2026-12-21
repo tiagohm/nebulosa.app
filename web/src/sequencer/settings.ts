@@ -75,7 +75,7 @@ export function settingsFromProfile(profile: Pick<Profile, 'equipment' | 'settin
 	const { settleTime, directory, effectiveClip, maximumTrials, maximumRejections, generateMasters, useTrained } = flats
 
 	return {
-		capture: { ...(acquisition.output.directory && { directory: acquisition.output.directory }), ...(acquisition.output.filenameTemplate && { filenameTemplate: acquisition.output.filenameTemplate }), format: acquisition.output.format, measure: acquisition.measure === true },
+		capture: { ...(acquisition.output.directory && { directory: acquisition.output.directory }), ...(acquisition.output.filenameTemplate && { filenameTemplate: acquisition.output.filenameTemplate }), format: acquisition.output.format, measure: acquisition.measure },
 		autoFocus: { ...autoFocus, ...(exposures.length > 0 && { exposures }), ...(focusFilter !== undefined && { focusFilter }) },
 		centering: { ...centering, ...(solveFilter !== undefined && { solveFilter }), orientationTolerance: centeringForm.orientationTolerance * DEG2RAD },
 		guiding: { ...guiding, settle, ...(watchdog && { watchdog }) },

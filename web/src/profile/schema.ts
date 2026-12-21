@@ -43,7 +43,7 @@ import type { StarProfileSettings } from '../stars/starprofile.settings'
 // Version of the shape of the preferences and camera forms the server keeps (sync.ts). A value of any other version is
 // read as absent, never migrated, so a change to the shape of what is kept only raises this number; an added optional
 // field, which reads as its default, does not.
-export const PROFILE_SETTINGS_VERSION = 20
+export const PROFILE_SETTINGS_VERSION = 21
 
 // Application preferences that belong to a profile. Each preference is added here, with its default in
 // defaultSettings when it is not optional, and either kept by the server (PREFERENCES and the camera forms of sync.ts) or
@@ -471,9 +471,16 @@ export type FrameRoleOverride = Partial<Pick<CameraExposureSettings, 'gain' | 'o
 export type FrameRoleSettings = Partial<Record<FrameRole, FrameRoleOverride>>
 
 // Camera Acquisition form of one physical camera besides its exposure: the acquisition mode, the frame type, the object
-// the frames are of, the campaign they are meant for, whether Frame Metrics measures its light frames (absent is off), the
-// output the next capture starts with, and its dithering. Delay in seconds.
-export interface CameraAcquisitionSettings extends Pick<CaptureRequest, 'exposureMode' | 'count' | 'delay' | 'frameType' | 'object' | 'measure' | 'output'> {
+// the frames are of, the campaign they are meant for, whether Frame Metrics measures its light frames, the filter they
+// are taken through, the output the next capture starts with, and its dithering. Delay in seconds.
+export interface CameraAcquisitionSettings extends Pick<CaptureRequest, 'exposureMode' | 'count' | 'delay' | 'frameType' | 'object' | 'output'> {
+	// Whether Frame Metrics measures the LIGHT frames of the next capture, which fills the frame line, the Metrics graph, and
+	// the readouts of Tonight; on until unchecked.
+	measure: boolean
+	// Name of the filter of the setup's Filter Wheel the LIGHT and FLAT frames of the Main Camera are taken through, which
+	// the capture changes to before its first frame; absent leaves the wheel where it stands. A name the wheel no longer
+	// has keeps the capture from starting.
+	filter?: string
 	// Id of the campaign whose center and orientation each LIGHT frame of the Main Camera records as its aim; absent, or a
 	// campaign since deleted or archived, records none.
 	aim?: string
@@ -537,9 +544,9 @@ export interface MountDitherSettings {
 // right ascension and North for a positive declination, and pulses of at most 5 s.
 export const DEFAULT_MOUNT_DITHER_SETTINGS: MountDitherSettings = { rightAscensionDirection: 'EAST', declinationDirection: 'NORTH', maxPulseDuration: 5000 }
 
-// Camera Acquisition form of a camera that has none yet: one light frame, previewed and saved in the server's default
-// directory with the server's default names, as FITS.
-export const DEFAULT_ACQUISITION_SETTINGS: CameraAcquisitionSettings = { exposureMode: 'single', count: 10, delay: 0, frameType: 'LIGHT', output: { mode: 'preview-only', format: 'FITS' } }
+// Camera Acquisition form of a camera that has none yet: one light frame, measured by Frame Metrics and previewed without
+// a file; once saved, in the server's default directory with the server's default names, as FITS.
+export const DEFAULT_ACQUISITION_SETTINGS: CameraAcquisitionSettings = { exposureMode: 'single', count: 10, delay: 0, frameType: 'LIGHT', measure: true, output: { mode: 'preview-only', format: 'FITS' } }
 
 // Plate solving settings of one physical camera, shared by the viewer → Plate Solver on its camera tab and by the operations
 // that solve its frames. They hold how to solve, never where: positional hints stay with each image or come from the

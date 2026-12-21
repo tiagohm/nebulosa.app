@@ -84,8 +84,7 @@ export function DarkFilterRelation({ profile, setup }: DarkFilterRelationProps) 
 					</Button>
 				</div>
 			)}
-			<p className={NOTE_CLASS_NAME}>Choose a slot only if it holds an opaque blank. The name of a slot proves nothing. Most wheels are not light-tight: for the best darks, also cover the telescope.</p>
-			<p className={NOTE_CLASS_NAME}>Camera Acquisition DARK and BIAS frames and the Dark Library Wizard move the wheel here and back. The focuser never moves, and this slot has no focus offset.</p>
+			<p className={NOTE_CLASS_NAME}>Choose a slot only if it holds an opaque blank. Darks taken through it should also cover the telescope.</p>
 		</div>
 	)
 }

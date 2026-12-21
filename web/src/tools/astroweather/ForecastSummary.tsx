@@ -1,12 +1,12 @@
 import type { AstroWeatherForecast, AstroWeatherNight, AstroWeatherSource } from 'api'
-import { formatClockTime, formatFixed, formatHours, formatPercent, formatSentence, formatTemperature } from '../../format'
+import { formatClockTime, formatFixed, formatHours, formatSentence, formatSpan, formatTemperature } from '../../format'
 import type { AstroWeatherMode } from '../../profile/schema'
 import { DataRow } from '../../ui/DataRow'
 import { Icon, type IconName } from '../../ui/Icon'
 import { Notice } from '../../ui/Notice'
 import { SectionHeading } from '../../ui/SectionHeading'
-import { BLOCK_LABELS, coverage, MISSING_LABELS, MODE_LABELS, OUTLOOK_LABELS, REASON_LABELS } from './astroweather'
-import { type FactRange, type NightEvaluation, type NightFacts, nightFacts, type Outlook, type OutlookSegment, type ReasonCount } from './observing'
+import { BLOCK_LABELS, coverage, MISSING_LABELS, MODE_LABELS, moonText, OUTLOOK_LABELS, REASON_LABELS, WINDOW_LABELS } from './astroweather'
+import { type FactRange, type NightEvaluation, type NightFacts, nightFacts, type Outlook, type OutlookSegment, type ReasonCount, usableWindow } from './observing'
 
 // Night at a glance: the outlook in the mode with why, in hours of the night, the window worth using or why there is none,
 // and the facts of the part of the night the mode can use, led by the Moon and the darkness, which are computed locally and
@@ -38,13 +38,6 @@ function rangeText(range: FactRange | undefined, prefix = '', unit = '') {
 function rainText({ precipitationChance, precipitation }: NightFacts) {
 	if (precipitationChance === undefined && precipitation === undefined) return undefined
 	return [precipitationChance === undefined ? undefined : `up to ${precipitationChance}%`, precipitation === undefined ? undefined : `${formatFixed(precipitation, 1)} mm`].filter(Boolean).join(', ')
-}
-
-// Text of the Moon over the night shown: how much of it is lit, and when it is above the horizon.
-function moonText({ moon }: AstroWeatherNight, timeZone: string) {
-	const lit = `${formatPercent(moon.illuminatedFraction)} lit`
-	if (moon.above.length === 0) return `${lit}, below the horizon`
-	return `${lit}, up ${moon.above.map((span) => `${formatClockTime(span.start, timeZone)}–${formatClockTime(span.end, timeZone)}`).join(', ')}`
 }
 
 // Text of the astronomical darkness of a night: its length, or that the Sun never reaches −18°.
@@ -101,8 +94,9 @@ function nightReasonsText(reasons: readonly ReasonCount[], missing: OutlookSegme
 	return [...reasons.slice(0, REASONS_SHOWN).map(({ reason, hours }) => `${REASON_LABELS[reason]} (${hours} of ${total} h)`), ...missingText(missing)].join('. ')
 }
 
-// Outlook of the night in the mode, with why and its window.
-function Verdict({ evaluation, mode, timeZone }: Pick<ForecastSummaryProps, 'evaluation' | 'mode' | 'timeZone'>) {
+// Outlook of the night in the mode, with why and its window: the one reading of a night, shown by the Weather tab and by
+// Tonight before the night, so the two never disagree.
+export function Verdict({ evaluation, mode, timeZone }: Pick<ForecastSummaryProps, 'evaluation' | 'mode' | 'timeZone'>) {
 	const { outlook, weather, best, marginal, block, scope, reasons, missing } = evaluation
 	const mark = OUTLOOK_MARKS[outlook]
 	const span = (window: { readonly start: number; readonly end: number }) => `${formatClockTime(window.start, timeZone)}–${formatClockTime(window.end, timeZone, { named: true })} (${formatHours(window.end - window.start)})`
@@ -152,7 +146,10 @@ export function ForecastSummary({ forecast, loaded, loading, error, night, evalu
 	const readAt = forecast.meteorology.source.fetchedAt ?? forecast.astronomy.source.fetchedAt
 	const notices = loaded ? [...sourceNotices(forecast.meteorology.source, night, timeZone), ...sourceNotices(forecast.astronomy.source, night, timeZone)] : []
 	if (loaded && error) notices.unshift(`Refresh failed: ${formatSentence(error)} Showing the forecast read at ${readAt === undefined ? 'an earlier time' : formatClockTime(readAt, timeZone)}.`)
-	const heading = usable ? `Usable for ${MODE_LABELS[mode]}: ${formatClockTime(usable.start, timeZone)}–${formatClockTime(usable.end, timeZone)}` : 'The whole night'
+	// The window is named whole, as the darkness and the twilights beside it are, while some of it is left: the facts
+	// under it are those of the hours left.
+	const window = usable && usableWindow(night, mode)
+	const heading = window ? `${WINDOW_LABELS[mode]}: ${formatSpan(window.start, window.end, timeZone)}` : 'The whole night'
 
 	return (
 		<section className="flex flex-col gap-4">
@@ -183,7 +180,7 @@ export function ForecastSummary({ forecast, loaded, loading, error, night, evalu
 						</>
 					)}
 				</div>
-				{loaded && <Notice>Classes run from 1, the best, to 8. Precipitation is the highest chance of an hour and the modeled amount of these hours together; the dew margin is how far the air stays above its dew point.</Notice>}
+				{loaded && <Notice>Precipitation is the highest hourly chance and the modeled amount of these hours together; the dew margin is how far the air stays above its dew point.</Notice>}
 			</div>
 		</section>
 	)

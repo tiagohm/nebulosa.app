@@ -12,8 +12,8 @@ import { Select } from '../ui/Select'
 import { ExposureTimeInput } from './ExposureTimeInput'
 
 // Controls of the exposure and camera settings of a physical camera, edited in Camera Acquisition: the exposure time
-// with the range the camera supports, and the less frequent camera settings (gain, offset, binning, readout mode,
-// subframe) the other camera operations share. Editing them changes the next operation, never a running one, which
+// with the range the camera supports, the gain, offset, and binning beside it, which change with the target, and the less
+// frequent camera settings (readout mode, subframe); the other camera operations share them all. Editing them changes the next operation, never a running one, which
 // keeps the snapshot it started with. A control the camera does not report is not shown.
 
 interface ExposureSectionProps {
@@ -57,9 +57,24 @@ interface CameraSettingsProps {
 	readonly onChange: (patch: Partial<CameraExposureSettings>) => void
 }
 
-// Settings changed less often, in a section collapsed by default: gain, offset, binning, readout mode, and subframe,
-// each only when the camera reports it, and the sensor temperature and cooler state, under the camera's name. While
-// collapsed, the section summarizes the sensor state, or names the camera when it reports none.
+// Gain, offset, and binning of the camera, each only when the camera reports it, for the Exposure section: they change
+// with the target and the filter, unlike the readout mode and the subframe. Nothing while the camera reports none.
+export function CameraGainRow({ settings, capabilities, disabled, onChange }: Omit<CameraSettingsProps, 'device'>) {
+	const { gain, offset, bin } = capabilities ?? {}
+	if (!gain && !offset && !bin) return null
+
+	return (
+		<div className="grid grid-cols-2 gap-2">
+			{gain && <NumberInput label="Gain" value={Math.min(gain.max, Math.max(gain.min, settings.gain))} min={gain.min} max={gain.max} disabled={disabled} onChange={(value) => onChange({ gain: value })} />}
+			{offset && <NumberInput label="Offset" value={Math.min(offset.max, Math.max(offset.min, settings.offset))} min={offset.min} max={offset.max} disabled={disabled} onChange={(value) => onChange({ offset: value })} />}
+			{bin && <NumberInput label="Binning" value={Math.min(bin.x, settings.binX)} min={1} max={Math.min(bin.x, bin.y)} disabled={disabled} onChange={(value) => onChange({ binX: value, binY: value })} />}
+		</div>
+	)
+}
+
+// Settings changed less often, in a section collapsed by default: the readout mode and the subframe, each only when the
+// camera reports it, and the sensor temperature and cooler state, under the camera's name. While collapsed, the section
+// summarizes the sensor state, or names the camera when it reports none.
 export function CameraSettings({ device, settings, capabilities, disabled, onChange }: CameraSettingsProps) {
 	const name = device && (
 		<p className="m-0 min-w-0 truncate">
@@ -76,27 +91,17 @@ export function CameraSettings({ device, settings, capabilities, disabled, onCha
 		)
 	}
 
-	const { gain, offset, bin, subframe, frameFormats, temperature, cooler } = capabilities
+	const { subframe, frameFormats, cooler } = capabilities
 	const formats = frameFormats.map((format) => format.name)
-	const sensor = [temperature !== undefined && formatTemperature(temperature), cooler && `Cooler ${cooler.enabled === false ? 'off' : formatPercent(cooler.power / 100)}`].filter(Boolean).join(' · ')
+	const format = formats.includes(settings.frameFormat) ? settings.frameFormat : capabilities.frameFormat || formats[0]
+	const readoutMode = (name: string) => frameFormats.find((format) => format.name === name)?.label || name
+	const sensor = [cooler && `Cooler ${cooler.enabled === false ? 'off' : formatPercent(cooler.power / 100)}`, format && readoutMode(format), settings.subframe ? `${settings.width} x ${settings.height}` : 'Full frame'].filter(Boolean).join(' · ')
 
 	return (
 		<CollapsibleSection id="images.camera-acquisition.camera" title="Camera" summary={sensor || device?.name} defaultOpen={false}>
 			{name}
 			{sensor && <p className="m-0 tabular-nums">{sensor}</p>}
-			{gain && <NumberInput label="Gain" value={Math.min(gain.max, Math.max(gain.min, settings.gain))} min={gain.min} max={gain.max} disabled={disabled} onChange={(value) => onChange({ gain: value })} />}
-			{offset && <NumberInput label="Offset" value={Math.min(offset.max, Math.max(offset.min, settings.offset))} min={offset.min} max={offset.max} disabled={disabled} onChange={(value) => onChange({ offset: value })} />}
-			{bin && <NumberInput label="Binning" value={Math.min(bin.x, settings.binX)} min={1} max={Math.min(bin.x, bin.y)} disabled={disabled} onChange={(value) => onChange({ binX: value, binY: value })} />}
-			{formats.length > 0 && (
-				<Select
-					label="Readout mode"
-					options={formats}
-					value={formats.includes(settings.frameFormat) ? settings.frameFormat : capabilities.frameFormat || formats[0]}
-					format={(name) => frameFormats.find((format) => format.name === name)?.label || name}
-					disabled={disabled}
-					onChange={(frameFormat) => onChange({ frameFormat })}
-				/>
-			)}
+			{formats.length > 0 && <Select label="Readout mode" options={formats} value={format} format={readoutMode} disabled={disabled} onChange={(frameFormat) => onChange({ frameFormat })} />}
 			{subframe && (
 				<>
 					<Checkbox label="Subframe (ROI)" checked={settings.subframe} disabled={disabled} onChange={(checked) => onChange({ subframe: checked, ...(checked && settings.width <= 0 && { x: 0, y: 0, width: subframe.width, height: subframe.height }) })} />
@@ -113,7 +118,7 @@ export function CameraSettings({ device, settings, capabilities, disabled, onCha
 					)}
 				</>
 			)}
-			{!gain && !offset && !bin && formats.length === 0 && !subframe && <Notice>The camera reports no adjustable settings.</Notice>}
+			{formats.length === 0 && !subframe && <Notice>The camera reports no readout mode and no subframe. Gain, offset, and binning are in Exposure.</Notice>}
 		</CollapsibleSection>
 	)
 }

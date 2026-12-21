@@ -250,6 +250,15 @@ export function usableSpans(night: AstroWeatherNight, mode: AstroWeatherMode): r
 	return [{ start: edges.start ?? display.start, end: edges.end ?? display.end }]
 }
 
+// Returns the whole part of a night a mode can use (usableSpans), from its first instant to its last, whatever of it has
+// passed; undefined when the mode can use none of the night.
+export function usableWindow(night: AstroWeatherNight, mode: AstroWeatherMode): TimeSpan | undefined {
+	const spans = usableSpans(night, mode)
+	const first = spans.at(0)
+	const last = spans.at(-1)
+	return first && last ? { start: first.start, end: last.end } : undefined
+}
+
 // Returns the longest continuous run of the hours accepted, clipped to a span, ties going to fewer cautions.
 function longestRun(segments: readonly OutlookSegment[], span: TimeSpan, accept: (segment: OutlookSegment) => boolean, best?: ObservingWindow): ObservingWindow | undefined {
 	let result = best

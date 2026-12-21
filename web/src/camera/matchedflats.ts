@@ -98,7 +98,7 @@ export function matchedFlatsRequest(
 	selection: Readonly<Record<string, Readonly<Record<string, boolean>>>>,
 	settings: Readonly<FlatWizardSettings>,
 	wheelNames: readonly string[] | undefined,
-	{ wheel, panel, cover, focus }: FlatWizardEquipment,
+	{ wheel, panel, cover, focus, focalLength }: FlatWizardEquipment,
 	rotator: OperationDevice | undefined,
 	snoop: CaptureSnoop,
 ): Omit<MatchedFlatsRequest, 'token'> | undefined {
@@ -128,6 +128,7 @@ export function matchedFlatsRequest(
 		panel,
 		...(wheel && { wheel }),
 		...(wheel && focus && { focus }),
+		...(focalLength !== undefined && { focalLength }),
 		...(cover && { cover }),
 		...(rotator && { rotator }),
 		snoop,

@@ -87,6 +87,9 @@ export interface MatchedFlatsRequest extends CommandRequest {
 	readonly wheel?: OperationDevice
 	// Focus offsets applied with each change of the wheel.
 	readonly focus?: FilterFocusOffsets
+	// Effective focal length of the telescope the camera images through, in millimeters, > 0, written into each flat (see
+	// FlatWizardRequest.focalLength); absent writes none.
+	readonly focalLength?: number
 	// Dust cover closed during the flats.
 	readonly cover?: OperationDevice
 	// Rotator turned back to the angle of each configuration; needed when one has an angle.
@@ -453,6 +456,7 @@ export class MatchedFlatsSessions {
 				panel: request.panel,
 				...(request.wheel && { wheel: request.wheel }),
 				...(request.focus && { focus: request.focus }),
+				...(request.focalLength !== undefined && { focalLength: request.focalLength }),
 				...(request.cover && { cover: request.cover }),
 				...(snoop && { snoop }),
 				...request.wizard,

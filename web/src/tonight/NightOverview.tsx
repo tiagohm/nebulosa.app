@@ -1,13 +1,12 @@
 import type { SequencerRunRecord, SequencerRunSnapshot } from 'api'
 import { cn } from 'cn'
-import { type ReactNode, useEffect } from 'react'
+import { Fragment, type ReactNode, useEffect } from 'react'
 import { useSnapshot } from 'valtio'
 import { connectionState } from '../connection/connection'
 import { useProfileConnections } from '../connection/useProfileConnections'
 import { openEquipmentSetup, ROLE_STATUS_LABELS, roleStatus } from '../equipment/equipment'
 import { ROLES } from '../equipment/roles'
 import { useClosedEquipment, useRoleDevice, useWatchedDevices } from '../equipment/useEquipment'
-import { formatList } from '../format'
 import { openObservingSites } from '../location/site'
 import { useActiveSite } from '../location/useLocation'
 import { activeProfile, activeSetup, profileState } from '../profile/profile'
@@ -19,25 +18,24 @@ import { roleAbsent } from '../shell/statusbar/selectors'
 import { EmptyState } from '../shell/WorkspaceLayout'
 import { safetyAnchor, safetyHeadline, safetyState, setupSafetyArm } from '../tools/safety/safety'
 import { Button } from '../ui/Button'
-import { DataList, DataRow, type DataRowProps } from '../ui/DataRow'
 import { SectionHeading } from '../ui/SectionHeading'
-import { StatusBadge } from '../ui/StatusBadge'
+import { StatusBadge, TONE_TEXT } from '../ui/StatusBadge'
 import { Tile } from '../ui/Tile'
 import { useNow } from '../useNow'
 import type { FirstLightStep, FirstLightStepId } from './firstlight'
+import { readinessParts } from './tonight'
+import { TonightNight } from './TonightNight'
 
 // What Tonight shows while nothing runs. Before the first frame of a profile: the first light checklist, numbered, each
-// step with whether it is done in words and the button that opens where it is done. Once the rig is ready: whether the
-// profile is ready (its site, its connections, the devices of its setup, Safety), then each plan of the Sequencer with
-// what a run of it would do tonight, and the way to the Sequencer. After a run ended: what became of it first, with the
-// way to the Night Report. Nothing here connects, assigns, or starts anything: every button only opens the screen of
+// step with whether it is done in words and the button that opens where it is done. Once the rig is ready: the night to
+// come first (TonightNight), then, in one line, whether the profile is ready (its site, its connections, the devices of
+// its setup, Safety), then each plan of the Sequencer with what a run of it would do tonight, and the ways to the
+// Sequencer and, for a night by hand, to Capture. After a run ended: what became of it first, with the way to the Night
+// Report. Nothing here connects, assigns, or starts anything: every button only opens the screen of
 // its step.
 
 // Most plans listed, most recently changed first: those the operator is working on, never the whole library.
 const PLANS_SHOWN = 4
-
-// Tone of a data row for each tone a headline of the app may have; the others read plain.
-const ROW_TONES: Readonly<Record<string, DataRowProps['tone']>> = { danger: 'danger', warning: 'warning', success: 'success' }
 
 // Title and button of each step of the first light checklist.
 const STEPS: Readonly<Record<FirstLightStepId, { readonly title: string; readonly action: string; readonly open: () => void }>> = {
@@ -61,7 +59,7 @@ export function FirstLight({ steps }: { readonly steps: readonly FirstLightStep[
 
 	return (
 		<EmptyState
-			title="Ready for first light"
+			title="Before the first frame"
 			description="Three things stand between this profile and its first frame. Each step opens where it is done."
 			action={
 				<div className="flex w-full max-w-lg flex-col items-center gap-3">
@@ -101,12 +99,13 @@ function StepRow({ step, number, detail, children }: { readonly step: FirstLight
 }
 
 // What Tonight shows while nothing runs and the profile lacks nothing: the run that just ended, when one did, then the
-// readiness of the profile and the plans of the Sequencer.
+// night to come, the readiness of the profile, and the plans of the Sequencer.
 export function NightOverview({ ended, zone }: { readonly ended?: SequencerRunSnapshot | SequencerRunRecord; readonly zone: string }) {
 	return (
 		<div className="h-full overflow-y-auto">
 			<div className="mx-auto flex max-w-5xl flex-col gap-4 p-4">
 				{ended && <LastRun run={ended} zone={zone} />}
+				<TonightNight zone={zone} />
 				<Readiness />
 				<Plans zone={zone} />
 			</div>
@@ -140,8 +139,8 @@ function LastRun({ run, zone }: { readonly run: SequencerRunSnapshot | Sequencer
 	)
 }
 
-// Whether the profile is ready for a night: its site, its connections, the devices of its setup, and Safety, each in
-// words, with the ways to Equipment and to the weather of the night.
+// Whether the profile is ready for a night, in one line: its site, its connections, the devices of its setup, naming only
+// those not connected, and Safety (readinessParts), with the way to Equipment, where what is not ready is fixed.
 function Readiness() {
 	const site = useActiveSite()
 	const { connections, status } = useProfileConnections()
@@ -152,44 +151,39 @@ function Readiness() {
 	const setup = activeSetup(activeProfile(profiles))
 	const arm = setupSafetyArm(safety.arms, safetyAnchor(setup)?.equipmentId)
 	const now = useNow(arm?.state === 'unsafePending' || arm?.state === 'recovering')
-	const statuses = ROLES.map(({ role }) => roleStatus(setup, role, devices, closed)).filter((each) => each !== 'notSelected')
-	const absent = statuses.filter(roleAbsent).length
-	const connected = statuses.filter((each) => each === 'connected').length
-	const [headline, tone] = safetyHeadline(arm, now)
-	const open = status === 'connected' || status === 'partial'
+	const roles = ROLES.map(({ role, label }) => ({ label, status: roleStatus(setup, role, devices, closed) })).filter(({ status }) => status !== 'notSelected')
+	const parts = readinessParts({
+		site: site?.name,
+		connections: connections.map(({ connection }) => connection.name),
+		connection: status,
+		assigned: roles.length,
+		connected: roles.filter(({ status }) => status === 'connected').length,
+		absent: roles.filter(({ status }) => roleAbsent(status)).map(({ label }) => label),
+		safety: safetyHeadline(arm, now),
+	})
 
 	return (
 		<Tile>
-			<div className="flex flex-wrap items-center gap-2">
+			<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
 				<SectionHeading>Readiness</SectionHeading>
-				<span className="ml-auto flex flex-wrap gap-2">
-					<Button variant="secondary" onClick={() => navigate(routeState, toolRoute('astro-weather'))}>
-						Open Weather
-					</Button>
-					<Button variant="secondary" onClick={() => navigate(routeState, { workspace: 'equipment' })}>
-						Open Equipment
-					</Button>
-				</span>
+				<p className="m-0 min-w-0 flex-1 basis-64 text-sm leading-5 text-ink-200">
+					{parts.map((part, index) => (
+						<Fragment key={part.text}>
+							{index > 0 && ' · '}
+							<span className={part.tone && TONE_TEXT[part.tone]}>{part.text}</span>
+						</Fragment>
+					))}
+				</p>
+				<Button variant="secondary" onClick={() => navigate(routeState, { workspace: 'equipment' })}>
+					Open Equipment
+				</Button>
 			</div>
-			<DataList>
-				<DataRow label="Observing site" tone={site ? undefined : 'warning'}>
-					{site ? site.name : 'None chosen'}
-				</DataRow>
-				<DataRow label="Connections" tone={open ? undefined : 'warning'}>
-					{connections.length === 0 ? 'None used' : `${formatList(connections.map(({ connection }) => connection.name))} · ${status === 'connected' ? 'Connected' : status === 'partial' ? 'Partly connected' : status === 'connecting' ? 'Connecting' : 'Not connected'}`}
-				</DataRow>
-				<DataRow label="Devices of the setup" tone={absent > 0 ? 'danger' : undefined}>
-					{statuses.length === 0 ? 'None assigned' : absent > 0 ? `${connected} of ${statuses.length} connected · ${absent} not connected` : `${connected} of ${statuses.length} connected`}
-				</DataRow>
-				<DataRow label="Safety" tone={ROW_TONES[tone]}>
-					{headline}
-				</DataRow>
-			</DataList>
 		</Tile>
 	)
 }
 
-// The plans of the Sequencer changed last, each with what a run of it would do tonight, or the way to make the first.
+// The plans of the Sequencer changed last, each with what a run of it would do tonight, or the ways to make the first and,
+// for a night by hand, to Capture.
 function Plans({ zone }: { readonly zone: string }) {
 	const { plans, loaded } = useSnapshot(sequencerState)
 
@@ -199,9 +193,12 @@ function Plans({ zone }: { readonly zone: string }) {
 				<SectionHeading>Plans</SectionHeading>
 				<p className="m-0 text-sm leading-5 text-ink-300">{loaded ? 'No plan yet. A plan lists the targets of a night, and the Sequencer runs it.' : 'Reading the plans…'}</p>
 				{loaded && (
-					<div>
+					<div className="flex flex-wrap gap-2">
 						<Button variant="secondary" onClick={() => navigate(routeState, { workspace: 'sequencer' })}>
 							Make a plan
+						</Button>
+						<Button variant="secondary" onClick={() => navigate(routeState, { workspace: 'capture' })}>
+							Open Capture
 						</Button>
 					</div>
 				)}

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { controlRuntime, watchedDeviceState } from '../equipment-control/control'
 import { EquipmentItem, EquipmentList } from '../equipment-control/EquipmentList'
+import { mountReportsNoSite } from '../equipment-control/mountSite'
 import { type RoleAvailability, roleAvailability } from '../equipment/availability'
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { CameraRole } from '../equipment/roles'
@@ -42,7 +43,6 @@ import { navigate, routeState, toolRoute } from '../shell/route'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import { DataList, DataRow } from '../ui/DataRow'
-import { LinkButton } from '../ui/LinkButton'
 import { Modal, ModalActions } from '../ui/Modal'
 import { Notice } from '../ui/Notice'
 import { NumberInput } from '../ui/NumberInput'
@@ -51,6 +51,7 @@ import { CameraAcquisitionSection } from './CameraAcquisitionSection'
 import { cameraKey } from './capture'
 import { ExposureTimeInput } from './ExposureTimeInput'
 import { FrameProgress } from './FrameProgress'
+import { MountBlockerLinks } from './MountBlockerLinks'
 
 // Contextual panel sections of the Pointing Model Builder, a camera operation of the Capture camera tabs, in the order
 // of every operation panel (PanelAnatomy). The state of the session in one line; then Run: its counts, why a start is
@@ -240,11 +241,7 @@ export function PointingModelBuilderSections({ device, availability, role, mount
 				/>
 				{blocker && <Notice>{blocker}</Notice>}
 				{!running && (mountAvailability.status === 'notSelected' || mountAvailability.status === 'unsupported' || role !== 'MAIN_CAMERA') && <EquipmentSetupButton />}
-				{blockingMount && (
-					<LinkButton className="self-start text-xs" onClick={() => navigate(routeState, { workspace: 'equipment', device: blockingMount.id })}>
-						Open {blockingMount.name} in Equipment
-					</LinkButton>
-				)}
+				{blockingMount && <MountBlockerLinks mount={blockingMount} state={mountState} />}
 				{error && <Notice error>{formatSentence(error)}</Notice>}
 			</CollapsibleSection>
 			{model?.latest && <Results model={model} />}
@@ -356,7 +353,7 @@ function appliedSettings({ request }: Pick<MountPointingSessionSummary, 'request
 
 // Formats the site a mount reports, in degrees to about a kilometre, or a dash without one.
 function formatSite(state: MountState | undefined) {
-	if (!state || (state.site.latitude === 0 && state.site.longitude === 0)) return MISSING
+	if (!state || mountReportsNoSite(state)) return MISSING
 	return formatGeographic(toDeg(state.site.latitude), toDeg(state.site.longitude), 2)
 }
 

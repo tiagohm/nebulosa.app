@@ -18,6 +18,15 @@ describe('entries', () => {
 		expect(commandEntries({ ...CONTEXT, cameras: [] }).some((entry) => entry.kind === 'Camera tool')).toBeFalse()
 	})
 
+	test('list for a camera tab only the camera tools of the role of its camera', () => {
+		const labels = (role?: 'MAIN_CAMERA' | 'GUIDE_CAMERA') => commandEntries({ ...CONTEXT, cameras: [{ connectionId: 'c', deviceId: 'cam', name: 'Cam', ...(role && { role }) }] }).flatMap((entry) => (entry.kind === 'Camera tool' ? [entry.label] : []))
+		expect(labels('GUIDE_CAMERA')).toContain('Guiding: Cam')
+		expect(labels('GUIDE_CAMERA')).not.toContain('Auto Focus: Cam')
+		expect(labels('MAIN_CAMERA')).toContain('Auto Focus: Cam')
+		expect(labels('MAIN_CAMERA')).not.toContain('Guiding: Cam')
+		expect(labels()).toEqual(expect.arrayContaining(['Guiding: Cam', 'Auto Focus: Cam']))
+	})
+
 	test('only navigate: the palette names no route of the API but the sky search', async () => {
 		for (const file of ['commands.ts', 'CommandPalette.tsx']) {
 			const text = await Bun.file(join(import.meta.dir, file)).text()

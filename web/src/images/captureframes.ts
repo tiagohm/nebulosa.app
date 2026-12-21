@@ -92,6 +92,27 @@ export function frameDeviation(frames: readonly CaptureFrameSummary[], frame: Ca
 	return median > 0 ? { ratio: hfd / median - 1, median, count: values.size } : undefined
 }
 
+// What listedFrameCount reads of the captured frames of the tab, or of a snapshot of them.
+export interface ListedFrames {
+	// Cameras with frames, by camera key.
+	readonly sources: Readonly<Record<string, Pick<CaptureSourceSummary, 'count' | 'latestAvailableFrameId'>>>
+	// Latest frame of the cameras fetched so far, by camera key.
+	readonly latest: Readonly<Record<string, Pick<CaptureFrameSummary, 'frameId' | 'file'>>>
+	// Saved frames of the cameras fetched so far, by camera key.
+	readonly frames: Readonly<Record<string, readonly unknown[]>>
+}
+
+// Returns how many frames the strip of a camera (by its key) lists once every page is fetched: its saved frames, and its
+// latest frame when that one is a preview not saved, which only the Latest card shows; undefined while the camera has
+// neither a summary nor fetched frames.
+export function listedFrameCount(state: ListedFrames, key: string): number | undefined {
+	const source = state.sources[key]
+	const saved = source?.count ?? state.frames[key]?.length
+	if (saved === undefined) return undefined
+	const latest = state.latest[key]
+	return latest !== undefined && latest.frameId === source?.latestAvailableFrameId && latest.file !== 'saved' ? saved + 1 : saved
+}
+
 // Inserts, replaces, or removes a frame in the saved frames of its camera, newest first, keeping at most limit frames
 // when given: a frame whose file is not written is not a saved frame. An older revision of a known frame is ignored.
 // Returns whether frames were dropped beyond limit.

@@ -62,7 +62,7 @@ function SourcesSection({ safety }: { readonly safety: SafetySetup }) {
 
 	return (
 		<CollapsibleSection id="safety.sources" title="Sources" summary={checked.length === 1 ? '1 chosen' : `${checked.length} chosen`}>
-			{candidates.length === 0 && missing.length === 0 && <Notice>No device of the connection judges safety. A safety monitor or a weather station that judges its readings must be linked to an equipment in the Inventory to be chosen.</Notice>}
+			{candidates.length === 0 && missing.length === 0 && <Notice>No device of the connection judges safety. Link a safety monitor or a judging weather station to an equipment in the Inventory.</Notice>}
 			{(candidates.length > 0 || missing.length > 0) && (
 				<div className="flex flex-col gap-2">
 					{candidates.map((candidate) => {
@@ -88,7 +88,7 @@ function SourcesSection({ safety }: { readonly safety: SafetySetup }) {
 			)}
 			{!anchor && <Notice>The sources are remembered per mount, or per dome without a mount; assign one in Equipment Setup to choose them.</Notice>}
 			<Notice>
-				Safety never compares readings with limits: each source judges itself, against the limits set in its driver. A weather station also reads unsafe once its readings stop arriving. <LinkButton onClick={() => openInventory(deviceState)}>Open Inventory</LinkButton>
+				Each source judges itself, against the limits set in its driver. <LinkButton onClick={() => openInventory(deviceState)}>Open Inventory</LinkButton>
 			</Notice>
 			{differs && <Notice>The observatory is armed with other sources; disarm and arm again to watch these.</Notice>}
 		</CollapsibleSection>
@@ -125,7 +125,7 @@ function PolicySection({ safety, policy }: SafetyPanelProps) {
 			<Checkbox label="Close the dome shutter or roof" checked={preference.closeEnclosure} disabled={!anchor} onChange={(closeEnclosure) => update({ closeEnclosure })} />
 			<Checkbox label="Park the dome" checked={preference.parkDome} disabled={!anchor} onChange={(parkDome) => update({ parkDome })} />
 			<Checkbox label="Warm up the cameras" checked={preference.warmCameras} disabled={!anchor || !mainCamera.device} onChange={(warmCameras) => update({ warmCameras })} />
-			<Notice>A roll-off roof is declared on the equipment of the dome in the Inventory: it closes only over parked mounts, so keep Park the mount on, and it never parks.</Notice>
+			<Notice>A roll-off roof closes only over parked mounts: keep Park the mount on.</Notice>
 			{preference.warmCameras && <Notice>The cameras warm up to the warm target of the cooling form of the main camera, at its rate.</Notice>}
 			{!anchor && <Notice>The policy is remembered per mount, or per dome without a mount; assign one in Equipment Setup to edit it.</Notice>}
 			{changed && <Notice>The armed observatory uses another policy until this one is applied; a shutdown in progress keeps the policy it started with.</Notice>}

@@ -14,7 +14,7 @@ import { Select } from '../../ui/Select'
 import { TextInput } from '../../ui/TextInput'
 import { anchoredTransform, beginGesture, type GestureAnchor, type GesturePointer, gestureTransform } from '../celestial/gesture'
 import type { ViewTransform } from '../celestial/types'
-import { LUNAR_FEATURE_CATEGORIES, LUNAR_FEATURE_CATEGORY_NAMES, type LunarFeatureFilter, loadMoonFeatures, MOON_IMAGE_CREDIT, MOON_PHASE_NAMES, moonOrientationCaption, moonState, selectFeature, setMoonViewUp } from './moon'
+import { LUNAR_FEATURE_CATEGORIES, LUNAR_FEATURE_CATEGORY_NAMES, type LunarFeatureFilter, loadMoonFeatures, MOON_PHASE_NAMES, moonOrientationCaption, moonState, selectFeature, setMoonViewUp } from './moon'
 import { featureMarkers, searchFeatures } from './moon.features'
 import { CENTERED, type DiscViewport, discViewport, type MoonViewUp, projectPoint, viewMatrix } from './moon.geometry'
 import { MoonCanvas } from './MoonCanvas'
@@ -46,8 +46,8 @@ const DRAG_THRESHOLD = 4
 // Mean radius of the Moon in km, to size a feature on screen when centering on it.
 const MOON_RADIUS_KM = 1737.4
 
-// Credit of the feature names.
-const FEATURE_CREDIT = 'Names: Gazetteer of Planetary Nomenclature, USGS Astrogeology Science Center and the IAU. Markers are the official center points, not outlines; sizes are approximate.'
+// What a marker of a feature stands for; the sources of the map and of the names are credited in About.
+const MARKER_NOTE = 'Markers are the official center points, not outlines; sizes are approximate.'
 
 // Returns the name of a filter, for people.
 function filterName(filter: LunarFeatureFilter) {
@@ -192,9 +192,7 @@ export function MoonImageModal({ open, onClose, almanac }: { readonly open: bool
 						<Notice>
 							{MOON_PHASE_NAMES[appearance.phase]} · {formatPercent(appearance.illuminatedFraction, 1)} illuminated · {moonOrientationCaption(almanac, up)}.
 						</Notice>
-						<Notice>
-							{MOON_IMAGE_CREDIT} {FEATURE_CREDIT}
-						</Notice>
+						<Notice>{MARKER_NOTE}</Notice>
 					</aside>
 				</div>
 			</div>

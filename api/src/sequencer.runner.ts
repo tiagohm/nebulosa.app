@@ -970,10 +970,23 @@ export class SequencerRun implements DeviceContext {
 		}
 
 		const offsets = this.#offsets()
+		// The flats record the optics the lights of the run recorded, so the library groups them alike.
+		const { mainFocalLength } = this.input.request.relations
 		const admitted = this.services.matchedFlats.admit(
 			camera.connectionId,
 			camera.deviceId,
-			{ token: this.#token('matchedFlats'), configurations, wizard: flats.wizard, panel, ...(wheel && { wheel }), ...(wheel && offsets && { focus: offsets }), ...(cover && { cover }), ...(rotator && { rotator }), snoop: this.#snoop() },
+			{
+				token: this.#token('matchedFlats'),
+				configurations,
+				wizard: flats.wizard,
+				panel,
+				...(wheel && { wheel }),
+				...(wheel && offsets && { focus: offsets }),
+				...(mainFocalLength !== undefined && { focalLength: mainFocalLength }),
+				...(cover && { cover }),
+				...(rotator && { rotator }),
+				snoop: this.#snoop(),
+			},
 			this.invocation,
 		)
 

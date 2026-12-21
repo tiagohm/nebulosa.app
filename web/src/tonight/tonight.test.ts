@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { SequencerRunRecord, SequencerRunSnapshot } from 'api'
-import { AFTER_NIGHT_MS, followedRun, formatElapsed, lastEndedRun, tonightView } from './tonight'
+import { AFTER_NIGHT_MS, followedRun, formatElapsed, lastEndedRun, moonLane, type ReadinessFacts, readinessParts, tonightView } from './tonight'
 
 const NOW = Date.UTC(2026, 11, 20, 23)
 const QUIET = { runs: 0, activity: false, lacking: false, now: NOW }
@@ -47,4 +47,33 @@ test('a night is told in hours and minutes', () => {
 	expect(formatElapsed(12 * 60_000 + 59_000)).toBe('12 min')
 	expect(formatElapsed(5 * 3_600_000 + 7 * 60_000)).toBe('5 h 07 min')
 	expect(formatElapsed(-5)).toBe('0 min')
+})
+
+test('the Moon is a lane of the night band: solid while it is up, and said to be down when it never is', () => {
+	const display = { start: Date.UTC(2026, 11, 20, 21), end: Date.UTC(2026, 11, 21, 9) }
+	const moon = { time: 0, illuminatedFraction: 0.87, phase: 'waxingGibbous' as const, above: [{ start: display.start, end: Date.UTC(2026, 11, 21, 5, 24) }] }
+
+	expect(moonLane({ display, moon }, 'UTC')).toEqual({ id: 'moon', name: 'Moon', spans: [{ ...moon.above[0], look: 'solid' }], title: 'Moon 87% lit, up until 05:24' })
+	expect(moonLane({ display, moon: { ...moon, above: [] } }, 'UTC')).toEqual({ id: 'moon', name: 'Moon', spans: [], title: 'Moon 87% lit, below the horizon', note: { text: 'Below the horizon', tone: 'muted' } })
+})
+
+test('the readiness line names only what is not ready', () => {
+	const READY: ReadinessFacts = { site: 'Itabirito', connections: ['Simulator'], connection: 'connected', assigned: 10, connected: 10, absent: [], safety: ['Disarmed', 'muted'] }
+	const texts = (facts: ReadinessFacts) => readinessParts(facts).map(({ text, tone }) => (tone ? `${text} (${tone})` : text))
+
+	expect(texts(READY)).toEqual(['Itabirito', 'Simulator connected', 'All 10 devices connected', 'Safety disarmed'])
+	expect(texts({ ...READY, absent: ['Main Camera'], safety: ['Safe', 'success'] })).toEqual(['Itabirito', 'Simulator connected', 'Main Camera not connected (danger)', 'Safety safe'])
+	expect(texts({ ...READY, absent: ['Main Camera', 'Focuser'] })[2]).toBe('Main Camera and Focuser not connected (danger)')
+	expect(texts({ ...READY, absent: ['Main Camera', 'Focuser', 'Mount'] })[2]).toBe('3 of 10 devices not connected (danger)')
+	expect(texts({ ...READY, assigned: 1, connected: 1 })[2]).toBe('Its device connected')
+	// One still connecting is neither connected nor missing.
+	expect(texts({ ...READY, connected: 9 })[2]).toBe('9 of 10 devices connected')
+	expect(texts({ ...READY, site: undefined, connections: [], connection: 'disconnected', assigned: 0, connected: 0, safety: ['Unsafe, shutdown in 00:12', 'warning'] })).toEqual([
+		'No observing site (warning)',
+		'No connection used (warning)',
+		'No device assigned (warning)',
+		'Safety unsafe, shutdown in 00:12 (warning)',
+	])
+	expect(texts({ ...READY, connections: ['Simulator', 'Roof'], connection: 'partial' })[1]).toBe('Simulator and Roof partly connected')
+	expect(texts({ ...READY, connection: 'disconnected' })[1]).toBe('Simulator not connected (warning)')
 })

@@ -16,6 +16,7 @@ With the offsets of a filter set known, a filter change keeps the focus, so the 
 - A relation of the Equipment Setup (see the [Glossary](../ARCHITECTURE.md#glossary)), kept in the profile by the equipment of the Filter Wheel and of the Focuser, and synchronized as a preference (see [Persistence and State](persistence-and-state.md)); a calibration saves into it only when the operator saves.
 - A filter change of [Equipment Control](equipment-control.md) applies them, holding the wheel and the setup's Focuser in one operation, and is refused while the setup's Main Camera is busy.
 - The [Flat Wizard](flat-wizard.md) applies them with each change of its wheel, holding the focuser too.
+- Camera Acquisition ([Capture Frames](capture-frames.md)) applies them when it changes to the filter chosen for its frames, before its first frame, holding the focuser only until the change stood.
 - [Auto Focus](auto-focus.md) applies them to focus through a focus filter and return to the filter in place, and the [Meridian Flip Executor](meridian-flip-executor.md) inherits that through its Auto Focus settings.
 - [Target Centering](target-centering.md) applies them to solve through a solve filter and return to the filter in place, changing the wheel alone when either offset is unknown; the Meridian Flip Executor inherits that through its Target Centering settings.
 - The calibration runs [Auto Focus](auto-focus.md) and filter changes under one reservation of the camera, its focuser, and the wheel (see [Operation Lifecycle Rules](operation-lifecycle-rules.md)).

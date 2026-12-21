@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { deg } from 'nebulosa/src/math/units/angle'
-import { completeFrameHeader, frameHeaderCards } from './frameheader'
+import { completeFrameHeader, frameHeaderCards, frameHeaderFacts } from './frameheader'
 
 // A minimal FITS file of one 8-bit pixel, with the cards given before END.
 function fits(...cards: readonly string[]) {
@@ -37,6 +37,18 @@ test('a driver keyword is kept, the object of the request replaces the driver on
 	expect(cards.find((card) => card.startsWith('OBJECT'))).toStartWith("OBJECT  = 'M 42    '")
 	expect(cards.some((card) => card.startsWith('FOCUSPOS'))).toBeTrue()
 	expect(data[2880]).toBe(42)
+})
+
+test('the focal length of the request is written in millimeters, and never over the one of the driver', () => {
+	expect(frameHeaderFacts(undefined, undefined, {}, 0, 530)).toEqual({ focalLength: 530 })
+	expect(frameHeaderFacts(undefined, undefined, {}, 0)).toEqual({})
+	expect(frameHeaderCards({ focalLength: 530 })).toEqual([['FOCALLEN', 530]])
+
+	const added = cardsOf(Buffer.concat(completeFrameHeader(fits(), { focalLength: 530 }).parts))
+	expect(added.find((card) => card.startsWith('FOCALLEN'))).toMatch(/^FOCALLEN= +530(\.0*)? /)
+
+	const kept = cardsOf(Buffer.concat(completeFrameHeader(fits('FOCALLEN=                  400'), { focalLength: 530 }).parts))
+	expect(kept.filter((card) => card.startsWith('FOCALLEN'))).toEqual([expect.stringMatching(/^FOCALLEN= +400 /)])
 })
 
 test('a payload that cannot be completed keeps the bytes the driver sent', () => {

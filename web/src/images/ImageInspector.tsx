@@ -27,19 +27,23 @@ import type { ImageToolPanelProps } from './tools'
 // Names of the RGB channels, in the order of a per-channel stretch.
 const CHANNEL_NAMES = ['R', 'G', 'B'] as const
 
+// Label of the acquisition field that names the camera, left out where the Capture section names it.
+const CAMERA_FIELD = 'Camera'
+
 // Acquisition fields shown, in display order: label and the formatted value with its unit, absent when the image does
-// not have it. Every field is always listed, so images can be compared at a glance.
+// not have it. Every field is always listed, so images can be compared at a glance, but the camera of a frame of a camera
+// tab, which the Capture section already names. The telescope keyword is left to the Header section: an INDI driver
+// writes the name of the mount into it.
 const ACQUISITION_FIELDS: readonly (readonly [label: string, format: (acquisition: ImageAcquisition) => string | undefined])[] = [
 	['Object', (a) => a.object],
-	['Date (UTC)', (a) => a.date && formatDate(a.date)],
+	['Exposure start (UTC)', (a) => a.date && formatDate(a.date)],
 	['Exposure', (a) => (a.exposure === undefined ? undefined : formatExposureTime(a.exposure))],
 	['Filter', (a) => a.filter],
 	['Gain', (a) => a.gain?.toString()],
 	['Offset', (a) => a.offset?.toString()],
 	['Sensor temp.', (a) => (a.temperature === undefined ? undefined : formatTemperature(a.temperature))],
 	['Binning', (a) => a.binning && `${a.binning.x}×${a.binning.y}`],
-	['Camera', (a) => a.camera],
-	['Telescope', (a) => a.telescope],
+	[CAMERA_FIELD, (a) => a.camera],
 	['Focal length', (a) => (a.focalLength === undefined ? undefined : formatMillimeters(a.focalLength))],
 ]
 
@@ -50,6 +54,8 @@ export function ImageInspector({ document, view }: ImageToolPanelProps) {
 
 	const { info } = document
 	const path = documentPath(document)
+	// Whether the document shows a frame of a camera tab, which the Capture section describes, its camera included.
+	const captured = document.camera?.shown !== undefined && !document.camera.live
 
 	return (
 		<>
@@ -74,9 +80,9 @@ export function ImageInspector({ document, view }: ImageToolPanelProps) {
 					<Notice>{imageUnavailableReason(document)}</Notice>
 				)}
 			</CollapsibleSection>
-			{document.camera?.shown && !document.camera.live && <CapturedFrame frame={document.camera.shown.frame} selection={document.camera.selection.kind} />}
+			{document.camera?.shown && captured && <CapturedFrame frame={document.camera.shown.frame} selection={document.camera.selection.kind} />}
 			{info?.origin === 'derived' && <Derivation provenance={info.provenance} />}
-			{info && <Acquisition info={info} />}
+			{info && <Acquisition info={info} captured={captured} />}
 			{view?.rendering && <AppliedDisplay result={view.rendering.result} />}
 			<ImageStatisticsSection document={document} view={view} />
 			{info && <Header info={info} />}
@@ -234,11 +240,12 @@ interface InfoProps {
 	readonly info: ImageInfo
 }
 
-// Acquisition data read from the image header.
-function Acquisition({ info }: InfoProps) {
+// Acquisition data read from the image header; captured says the Capture section names the camera, which is then left
+// out here, so a file opened by itself still says which camera took it.
+function Acquisition({ info, captured }: InfoProps & { readonly captured: boolean }) {
 	return (
 		<CollapsibleSection id="images.inspector.acquisition" title="Acquisition">
-			{ACQUISITION_FIELDS.map(([label, format]) => {
+			{ACQUISITION_FIELDS.filter(([label]) => !captured || label !== CAMERA_FIELD).map(([label, format]) => {
 				const value = format(info.acquisition)
 
 				return (

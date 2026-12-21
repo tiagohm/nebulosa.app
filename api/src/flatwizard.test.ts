@@ -233,6 +233,20 @@ describe('Flat Wizard sessions', () => {
 		expect(existsSync(published[0].path)).toBeTrue()
 	})
 
+	test('a flat records the focal length of the request, as the lights of Camera Acquisition do', async () => {
+		const { id, cameraId, flatWizard, directory, summary, ended, published } = await setup()
+		const { sessionId } = await start(flatWizard, id, cameraId, request(directory, { focalLength: 530 }))
+		await waitUntil(() => summary()?.pending !== undefined)
+		expect(flatWizard.continue(sessionId, { stepId: summary()!.pending!.stepId }).status).toBe(204)
+		await waitUntil(ended, 60000)
+
+		expect(published).toHaveLength(3)
+		const header = Buffer.from(await Bun.file(published[0].path).arrayBuffer())
+			.subarray(0, 4 * 2880)
+			.toString('latin1')
+		expect(header).toMatch(/FOCALLEN= +530(\.0*)? /)
+	})
+
 	test('a camera that cannot be identified is refused', async () => {
 		const { id, cameraId, flatWizard, directory, catalog, events } = await setup()
 		catalog.bound = false

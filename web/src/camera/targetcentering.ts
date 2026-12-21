@@ -23,6 +23,7 @@ import { ASEC2RAD, DEG2RAD } from 'nebulosa/src/core/constants'
 import { sphericalSeparation } from 'nebulosa/src/math/numerical/geometry'
 import { toDeg } from 'nebulosa/src/math/units/angle'
 import { proxy } from 'valtio'
+import { mountReportsNoSite } from '../equipment-control/mountSite'
 import type { RoleAvailability } from '../equipment/availability'
 import type { WheelSlots } from '../equipment/filterslots'
 import { formatAngularSize, formatFixed } from '../format'
@@ -132,7 +133,7 @@ export function targetCenteringMountBlocker(mode: TargetCenteringMode, mount: Ro
 
 	const unsupported = targetCenteringMountSupport(state)
 	if (unsupported) return unsupported
-	if (state.site.latitude === 0 && state.site.longitude === 0) return 'The mount reports no site; send it from Equipment.'
+	if (mountReportsNoSite(state)) return 'The mount reports no site; send it to the mount.'
 	if (state.parked || state.parking) return 'The mount is parked.'
 	if (!state.tracking && !state.canTracking) return 'The mount is not tracking and cannot start tracking.'
 	return undefined
@@ -173,7 +174,7 @@ export interface TargetCenteringPosition {
 // state, or while the mount reports no site; the server judges again with its own clock.
 export function targetCenteringPosition(state: Pick<MountState, 'rightAscension' | 'declination' | 'site'> | undefined, draft: TargetCenteringDraft | undefined, time: number): TargetCenteringPosition | undefined {
 	if (!state || draft?.rightAscension === undefined || draft.declination === undefined) return undefined
-	if (state.site.latitude === 0 && state.site.longitude === 0) return undefined
+	if (mountReportsNoSite(state)) return undefined
 
 	const [rightAscension, declination] = equatorialFromJ2000(draft.rightAscension, draft.declination, timeUnix(time / 1000, true))
 	const { altitude } = horizontalOf({ rightAscension, declination }, time, { latitude: toDeg(state.site.latitude), longitude: toDeg(state.site.longitude) })

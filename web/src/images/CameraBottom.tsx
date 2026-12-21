@@ -1,4 +1,4 @@
-import type { FrameMetrics, GuidingSessionSummary } from 'api'
+import type { DeviceSummary, FrameMetrics, GuidingSessionSummary } from 'api'
 import { cn } from 'cn'
 import { type ReactNode, useEffect } from 'react'
 import { useSnapshot } from 'valtio'
@@ -20,17 +20,20 @@ import { LinkButton } from '../ui/LinkButton'
 import { ProgressBar } from '../ui/ProgressBar'
 import { TabStrip } from '../ui/TabStrip'
 import { type BottomView, cameraBottomViews, chooseBottomView, followAutoFocus, followGuidingCalibration } from './bottomview'
-import { captureFramesState, frameSourceKey } from './captureframes'
+import { useCameraOperationContext } from './cameracontext'
+import { captureFramesState, frameSourceKey, listedFrameCount } from './captureframes'
 import { CaptureFramesCarousel } from './CaptureFramesCarousel'
 import { type ImageDocument, imagesState, selectImageTool } from './images'
-import type { ImageToolId } from './tools'
+import { openCameraTool } from './opencameratool'
+import { cameraToolsFor, IMAGE_TOOL_DEFINITIONS, type ImageToolId } from './tools'
 
 // Bottom area of a camera tab, under the viewer: the frame line, which says what the camera does now, and the tabs of
 // what it produced, the frames carousel, the Frame Metrics graph, the Focus Curve, the guiding graph, and, once the
 // camera has a mount pointing session, its Pointing Map. The tabs belong to the camera and its sessions, never to the
 // frame selected, so they keep updating whatever frame or tool is shown, and choosing one never changes the selection.
 // The guiding shown is the session of the tab's camera, else the one of the Guide Camera of the Equipment Setup, so the
-// Main Camera's tab follows the guider too. A tab without data says what produces it. The tab is kept per camera tab
+// Main Camera's tab follows the guider too. A tab without data says what produces it, with the way to that tool on this
+// tab when it lists it, else on the tab of the camera that runs it. The tab is kept per camera tab
 // (bottomview.ts); a new Auto Focus of the camera shows its Focus Curve once, and a guiding session that calibrates its
 // graph once. The header stays while the area is collapsed, so the frame line and the way back are always in sight.
 
@@ -62,6 +65,7 @@ export function CameraBottom({ document, expanded, compact, onToggle }: CameraBo
 	const frames = useSnapshot(captureFramesState)
 	const frameMetrics = useSnapshot(frameMetricsRuntime)
 	const guideCamera = useRoleDevice('GUIDE_CAMERA').device
+	const role = useCameraOperationContext(document)?.role
 	const source = document.source.kind === 'camera' ? document.source : undefined
 	const key = source ? cameraKey(source.connectionId, source.deviceId) : undefined
 	const session = key ? autoFocus.sessions[key] : undefined
@@ -85,8 +89,8 @@ export function CameraBottom({ document, expanded, compact, onToggle }: CameraBo
 	const available = pointing ? [...CAMERA_VIEWS, 'pointing' as const] : CAMERA_VIEWS
 	const chosen = bottom.views[document.key] ?? 'frames'
 	const view = available.includes(chosen) ? chosen : 'frames'
-	const frameKey = frameSourceKey(source.connectionId, source.deviceId)
-	const savedCount = frames.sources[frameKey]?.count ?? frames.frames[frameKey]?.length
+	// Frames the strip lists, so the number of the tab is the one the eye counts in it.
+	const frameCount = listedFrameCount(frames, frameSourceKey(source.connectionId, source.deviceId))
 	const line = <FrameLine cameraKey={key} guiding={guiding} />
 
 	// Shows a tab, expanding the area when it is collapsed.
@@ -95,9 +99,20 @@ export function CameraBottom({ document, expanded, compact, onToggle }: CameraBo
 		if (!expanded) onToggle()
 	}
 
+	// Camera operations the tab lists, those of the role of its camera.
+	const listed = cameraToolsFor(role)
+
 	// Opens the panel of the tool that produces the data of an empty tab.
 	function openTool(tool: ImageToolId) {
 		selectImageTool(imagesState, document.key, tool)
+	}
+
+	// Name of the tool that produces the data of an empty tab: the way to its panel when this tab lists it, else the way to
+	// it on the tab of the camera given, and only its name when that camera has no tab either.
+	function toolLink(tool: ImageToolId, other?: DeviceSummary) {
+		const { label } = IMAGE_TOOL_DEFINITIONS[tool]
+		if (listed.includes(tool)) return <LinkButton onClick={() => openTool(tool)}>{label}</LinkButton>
+		return other?.connected ? <LinkButton onClick={() => openCameraTool(other.connectionId, other.id, tool)}>{label}</LinkButton> : label
 	}
 
 	return (
@@ -118,10 +133,10 @@ export function CameraBottom({ document, expanded, compact, onToggle }: CameraBo
 					tabs={available}
 					value={view}
 					format={(tab) =>
-						tab === 'frames' && savedCount !== undefined ? (
+						tab === 'frames' && frameCount !== undefined ? (
 							<>
 								{BOTTOM_VIEW_LABELS.frames}
-								<span className="pl-1.5 font-mono text-xs text-ink-300 tabular-nums">{formatCount(savedCount)}</span>
+								<span className="pl-1.5 font-mono text-xs text-ink-300 tabular-nums">{formatCount(frameCount)}</span>
 							</>
 						) : (
 							BOTTOM_VIEW_LABELS[tab]
@@ -140,9 +155,7 @@ export function CameraBottom({ document, expanded, compact, onToggle }: CameraBo
 							measured ? (
 								<FrameMetricsGraph samples={measured.samples} counters={measured.counters} />
 							) : (
-								<EmptyView>
-									No frame of this camera was measured yet. Turn on Measure frames in <LinkButton onClick={() => openTool('camera-acquisition')}>Acquisition</LinkButton>.
-								</EmptyView>
+								<EmptyView>No frame of this camera was measured yet. Turn on Measure frames in {toolLink('camera-acquisition')}.</EmptyView>
 							)
 						) : view === 'pointing' && pointing ? (
 							<PointingMapView session={pointing} />
@@ -150,16 +163,12 @@ export function CameraBottom({ document, expanded, compact, onToggle }: CameraBo
 							guiding ? (
 								<GuidingGraphs session={guiding} telemetry={guidingState.telemetry[guiding.sessionId]} events={guidingState.events[guiding.sessionId]} />
 							) : (
-								<EmptyView>
-									No guiding session yet. It starts in <LinkButton onClick={() => openTool('guiding')}>Guiding</LinkButton>, on the tab of the Guide Camera.
-								</EmptyView>
+								<EmptyView>No guiding session yet. It starts in {toolLink('guiding', guideCamera)}, on the tab of the Guide Camera.</EmptyView>
 							)
 						) : session ? (
 							<FocusCurve summary={session} session={autoFocus.details[session.sessionId]} />
 						) : (
-							<EmptyView>
-								No Auto Focus of this camera yet. The curve forms here while <LinkButton onClick={() => openTool('auto-focus')}>Auto Focus</LinkButton> runs.
-							</EmptyView>
+							<EmptyView>No Auto Focus of this camera yet. The curve forms here while {toolLink('auto-focus')} runs.</EmptyView>
 						)}
 					</div>
 				))}

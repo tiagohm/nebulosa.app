@@ -26,6 +26,7 @@ import type { PointingPlan } from 'nebulosa/src/observation/mount/pointing.plan'
 import { proxy } from 'valtio'
 import { cameraKey, fitExposure } from '../camera/capture'
 import { sendSessionCommand } from '../camera/sessions'
+import { mountReportsNoSite } from '../equipment-control/mountSite'
 import type { RoleAvailability } from '../equipment/availability'
 import type { CameraRole } from '../equipment/roles'
 import { type ApiFetch, browserFetch, deviceUrl, jsonInit, responseError } from '../http'
@@ -140,7 +141,7 @@ export function mountPointingBlocker(camera: RoleAvailability, mount: RoleAvaila
 	if (camera.status !== 'ready') return camera.message
 	if (mount.status !== 'ready') return mount.message
 	if (!state) return 'The mount state is not known yet.'
-	if (state.site.latitude === 0 && state.site.longitude === 0) return 'The mount reports no site; send it from Equipment.'
+	if (mountReportsNoSite(state)) return 'The mount reports no site; send it to the mount.'
 	if (state.parked || state.parking) return 'The mount is parked.'
 	if (!state.tracking && !state.canTracking) return 'The mount is not tracking and cannot start tracking.'
 	if (!equatorial) return 'The mount does not report its type; confirm that it is equatorial.'

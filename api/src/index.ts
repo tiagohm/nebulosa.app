@@ -10,6 +10,7 @@ import { CalibrationLibraryStore, DEFAULT_CALIBRATION_LIBRARY_DIRECTORY } from '
 import { CameraCooling, createCameraCoolingRoutes } from './cameracooling'
 import { CameraCommands, createCameraRoutes } from './cameras'
 import { CampaignService, CampaignStore, createCampaignRoutes } from './campaigns'
+import { CaptureFilters } from './capturefilter'
 import { CaptureFrameRegistry, createCaptureFrameRoutes } from './captureframes'
 import { CameraCaptures, createCaptureRoutes } from './captures'
 import { CloseApproachesService, createCloseApproachRoutes } from './closeapproaches'
@@ -226,6 +227,7 @@ export type {
 	CaptureSuspensionState,
 	CaptureStartResponse,
 } from './captures'
+export type { CaptureFilter, CaptureFilterErrorCode, CaptureFilterProgress, CaptureFilterState } from './capturefilter'
 export type { CaptureDarkFilter, CaptureDarkFilterErrorCode, CaptureDarkFilterProgress, CaptureDarkFilterState } from './darkfilter'
 export type { CaptureDither, CaptureDitherErrorCode, GuidedCaptureDither, MountCaptureDither, PulseCaptureDither, SlewCaptureDither } from './dithering'
 export type {
@@ -1628,10 +1630,13 @@ const dithering = new CaptureDithering(connections.devices, (id) => connections.
 // Dark filters of the camera captures, moving the wheels with the commander of the wheel commands.
 const darkFilters = new CaptureDarkFilters(connections.devices, (id) => connections.client(id), operations, wheels.commander)
 
+// Filters of the camera captures, changed to with the filter changer of the wheel commands and its focus offsets.
+const captureFilters = new CaptureFilters(connections.devices, (id) => connections.client(id), operations, wheels.changer)
+
 // Camera captures over the devices of the open connections, their frames entering the image store, dithering between
-// their frames and blocking the light with the dark filter when their request asks for it, and failing a LIGHT capture
-// whose mount the Mount Limits stopped.
-const captures = new CameraCaptures(connections.devices, (id) => connections.client(id), operations, images, captureFrames, publish, undefined, dithering, darkFilters, mountLimits)
+// their frames, changing to the filter or blocking the light with the dark filter when their request asks for it, and
+// failing a LIGHT capture whose mount the Mount Limits stopped.
+const captures = new CameraCaptures(connections.devices, (id) => connections.client(id), operations, images, captureFrames, publish, undefined, dithering, darkFilters, mountLimits, captureFilters)
 
 // Dome slaving by Nebulosa: the domes turned with their mounts, which hold every frame of the cameras they gate, whatever
 // tool takes it, until the slit is on the telescope.

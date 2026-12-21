@@ -2,8 +2,11 @@ import type { SkySearchResult } from 'api'
 import { cn } from 'cn'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { useWatchedDevices } from '../equipment/useEquipment'
+import { cameraOperationContext } from '../images/cameracontext'
 import { documentOf, documentScope, imagesState, selectImage, selectImageTool } from '../images/images'
 import { openCameraTool } from '../images/opencameratool'
+import { activeProfile, profileState } from '../profile/profile'
 import { SECTION_LABELS } from '../settings/SettingsPage'
 import { openSkySearchResult } from '../sky/searchhandoff'
 import { searchSky } from '../sky/sky'
@@ -17,7 +20,7 @@ import { navigate, routeState, toolRoute } from './route'
 
 // Command palette: a modal opened by Ctrl+K (⌘K on macOS) or the search button of the top bar that finds a place of the
 // app by a few letters and goes there: a workspace, a page, a tool, a settings section, an image tool, a camera tool of
-// an open camera tab, or a sky object of the local catalog, which the Sky then shows selected. It only navigates: no
+// an open camera tab among those the role of its camera lists, or a sky object of the local catalog, which the Sky then shows selected. It only navigates: no
 // entry starts, stops, or changes an operation. Arrow keys move the choice, Enter goes, Escape closes.
 
 // Entries listed at most.
@@ -64,7 +67,13 @@ function PaletteBody({ onClose }: { readonly onClose: () => void }) {
 	const { recent } = useSnapshot(commandPalette)
 	const readinessContext = useToolReadinessContext()
 	const list = useRef<HTMLUListElement>(null)
-	const cameras = documents.flatMap((document) => (document.source.kind === 'camera' ? [{ connectionId: document.source.connectionId, deviceId: document.source.deviceId, name: document.name }] : []))
+	const profile = activeProfile(useSnapshot(profileState))
+	const devices = useWatchedDevices()
+	const cameras = documents.flatMap((document) => {
+		if (document.source.kind !== 'camera') return []
+		const role = cameraOperationContext(document, profile, devices)?.role
+		return [{ connectionId: document.source.connectionId, deviceId: document.source.deviceId, name: document.name, ...(role && { role }) }]
+	})
 	const entries = commandEntries({ cameras, ...(activeKey !== undefined && { document: activeKey }), sectionLabels: SECTION_LABELS, readiness: (id) => toolReadiness(id, toolStatus(TOOL_DEFINITIONS[id]) === 'planned', readinessContext)?.label })
 	const rows: PaletteRow[] = [
 		...rankCommands(entries, query, recent)

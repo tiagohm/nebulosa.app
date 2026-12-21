@@ -106,7 +106,8 @@ export function flatWizardRunning(session: Pick<FlatWizardSessionSummary, 'ended
 	return session !== undefined && session.endedAt === undefined
 }
 
-// Equipment a start uses besides the camera: the setup's wheel and panel, when assigned.
+// Equipment a start uses besides the camera: the setup's wheel and panel, when assigned, and the optics the camera images
+// through.
 export interface FlatWizardEquipment {
 	// Filter wheel to move, by exact ids; absent makes every filter change manual.
 	readonly wheel?: OperationDevice
@@ -116,6 +117,10 @@ export interface FlatWizardEquipment {
 	readonly cover?: OperationDevice
 	// Focus offsets applied with each change of the wheel; ignored without a wheel, absent leaves the focuser.
 	readonly focus?: FilterFocusOffsets
+	// Effective focal length of the telescope the camera images through, in millimeters, > 0, written into each flat so it
+	// groups with the lights of the same optics; absent, for a camera that is not the Main Camera or optics not entered,
+	// writes none.
+	readonly focalLength?: number
 }
 
 // Returns the name of the filter at a 0-based slot, as the server names it: the name the wheel reports (names in slot
@@ -209,7 +214,7 @@ export function flatWizardResultNotes(filters: readonly Pick<FlatWizardFilterRun
 // Builds the start request of the Flat Wizard form of a camera. The frames take the camera settings of Camera
 // Acquisition, fitted to the camera's capabilities as a capture is, but never its exposure time, which the wizard
 // searches. Brightness is sent only with a panel, and the focus offsets only with a wheel.
-export function flatWizardRequest(settings: Readonly<FlatWizardSettings>, exposure: Readonly<CameraExposureSettings>, { wheel, panel, cover, focus }: FlatWizardEquipment, snoop: CaptureSnoop, capabilities?: CameraCapabilities, timeZone?: string): Omit<FlatWizardRequest, 'token'> {
+export function flatWizardRequest(settings: Readonly<FlatWizardSettings>, exposure: Readonly<CameraExposureSettings>, { wheel, panel, cover, focus, focalLength }: FlatWizardEquipment, snoop: CaptureSnoop, capabilities?: CameraCapabilities, timeZone?: string): Omit<FlatWizardRequest, 'token'> {
 	const { exposureTime: _, ...capture } = fitExposure(exposure, capabilities)
 	const filters = settings.filters.map(({ brightness, ...filter }) => ({ ...filter, ...(panel && brightness !== undefined && { brightness }) }))
 
@@ -218,6 +223,7 @@ export function flatWizardRequest(settings: Readonly<FlatWizardSettings>, exposu
 		filters,
 		...(wheel && { wheel }),
 		...(wheel && focus && { focus }),
+		...(focalLength !== undefined && { focalLength }),
 		...(panel && { panel }),
 		...(cover && { cover }),
 		settleTime: settings.settleTime,

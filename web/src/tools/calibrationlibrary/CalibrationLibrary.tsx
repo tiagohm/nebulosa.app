@@ -265,7 +265,7 @@ function GroupsView({ filtered, selected, onSelect }: { readonly filtered: boole
 
 	if (items.length === 0) {
 		if (filtered) return <EmptyState title="No groups" description="Nothing matches these filters." />
-		return <EmptyState title="No calibration frames" description="Finish a Dark Library plan or a Flat Wizard session in Images, or import a directory of FITS or XISF frames." />
+		return <EmptyState title="No calibration frames" description="Finish a Dark Library plan or a Flat Wizard session in Capture, or import a directory of FITS or XISF frames." />
 	}
 
 	return (

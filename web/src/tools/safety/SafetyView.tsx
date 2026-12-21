@@ -34,13 +34,14 @@ import {
 	safetyState,
 	setupSafetyPolicy,
 } from './safety'
+import { SafetyGuide } from './SafetyGuide'
 import { SafetyPanel } from './SafetyPanel'
 import { useSafetySetup } from './useSafety'
 
 // Safety tool, for the observatory of the active profile's Equipment Setup, anchored to its MOUNT, else its DOME: the
-// state Safety reads from the sources it watches, each source and what it reads, the steps of the latest shutdown, and the
-// recent transitions; the contextual panel Safety Policy (SafetyPanel.tsx) holds the sources, the policy, and the devices
-// a shutdown commands. This view owns the workspace actions Arm and Disarm. Arm sends the sources checked in the panel, the
+// state Safety reads from the sources it watches, each source and what it reads, the steps of the latest shutdown, the
+// recent transitions, and a guide to how Safety works (SafetyGuide.tsx); the contextual panel Safety Policy
+// (SafetyPanel.tsx) holds the sources, the policy, and the devices a shutdown commands. This view owns the workspace actions Arm and Disarm. Arm sends the sources checked in the panel, the
 // MOUNT, DOME, and COVER, the MAIN_CAMERA and GUIDE_CAMERA of the setup, and the policy the profile remembers for the
 // anchor; it is disabled, saying why, without an anchor, without a source, or while a checked source is gone,
 // disconnected, or not judging. Safety is the server's, so changing profile, setup, or workspace, or closing the tab,
@@ -124,11 +125,8 @@ export function SafetyView() {
 					</div>
 					<SourcesSection arm={arm} candidates={candidates} checked={checked} now={now} />
 					<EventsSection arm={arm} now={now} />
-					<Notice>
-						The observatory reads safe only while every source reads safe: a source that reads unsafe, is disconnected, stops judging, or, for a weather station, stops reporting, reads unsafe. Once it reads unsafe for the unsafe delay, Safety stops whatever holds the guarded devices (captures, guiding, Auto
-						Focus, wizards, the Meridian Flip Executor) and shuts the observatory down in order. A safety monitor sends its status only when it changes, so a hung driver of one is not detected: pair it with a weather station. Safe again, nothing reopens or resumes by itself. A step that could not run
-						because its device was gone runs again once it is back during the same unsafe episode, and a restart of the server restores Safety once the devices it guards are back.
-					</Notice>
+					<Notice>Safety shuts the observatory down when any chosen source reads unsafe or stops reporting. Nothing reopens by itself.</Notice>
+					<SafetyGuide />
 				</div>
 			</div>
 		</WorkspaceLayout>

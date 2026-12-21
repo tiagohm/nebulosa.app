@@ -30,7 +30,7 @@ test('the settings of a plan copy the forms of the setup, naming the filters the
 
 test('a profile without forms gives the defaults of every tool', () => {
 	const settings = settingsFromProfile(newProfile('Empty'))
-	expect(settings.capture).toEqual({ format: 'FITS', measure: false })
+	expect(settings.capture).toEqual({ format: 'FITS', measure: true })
 	expect(settings.centering).toMatchObject({ solving: { strategy: 'assisted' }, maximumCorrections: 4 })
 	expect(settings.guiding).toMatchObject({ trackingMode: expect.any(String), settle: expect.any(Object) })
 	expect(settings.autoFocus.focusFilter).toBeUndefined()

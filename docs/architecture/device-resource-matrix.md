@@ -15,7 +15,7 @@ How availability is judged:
 
 Operations, besides the view's camera:
 
-- **Camera Acquisition**: requires nothing; holds the camera until its last frame arrived, with Mount dithering the mount and the guide output for the whole capture, and with the dark filter the setup's filter wheel for the whole capture.
+- **Camera Acquisition**: requires nothing; holds the camera until its last frame arrived, with Mount dithering the mount and the guide output for the whole capture, with the dark filter the setup's filter wheel for the whole capture, and with a filter chosen for its frames that filter wheel for the whole capture and the focuser of its focus offsets only while the filter changes.
 - **Live Stacking**: requires nothing; holds nothing, since it integrates the frames of Camera Acquisition.
 - **Mount Nudge**: requires the mount; holds it only while a direction is held.
 - **Guiding**: requires the guide output; holds the camera for the whole session, and the guide output and the mount it drives only while it guides.

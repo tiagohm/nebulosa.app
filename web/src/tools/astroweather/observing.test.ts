@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { AstronomicalSample, AstroWeatherForecast, AstroWeatherNight, MeteorologySample } from 'api'
-import { evaluateNight, type NightEvaluation, nightFacts, usableSpans } from './observing'
+import { evaluateNight, type NightEvaluation, nightFacts, usableSpans, usableWindow } from './observing'
 
 const HOUR = 3_600_000
 const SUNSET = Date.UTC(2026, 9, 31, 21, 30)
@@ -151,6 +151,11 @@ describe('hazards', () => {
 		expect(evaluateNight(forecast(), NIGHT, 'deepSky', NOW).usable).toEqual({ start: DUSK, end: DAWN })
 		expect(evaluateNight(forecast(), NIGHT, 'deepSky', DUSK + HOUR).usable).toEqual({ start: DUSK + HOUR, end: DAWN })
 		expect(evaluateNight(forecast(), NIGHT, 'deepSky', DAWN).usable).toBeUndefined()
+	})
+
+	test('the window of a mode is named whole, whatever of it has passed', () => {
+		expect(usableWindow(NIGHT, 'deepSky')).toEqual({ start: DUSK, end: DAWN })
+		expect(usableWindow({ ...NIGHT, sun: { ...NIGHT.sun, darkness: [] } }, 'deepSky')).toBeUndefined()
 	})
 
 	test('dew is told as a risk', () => {

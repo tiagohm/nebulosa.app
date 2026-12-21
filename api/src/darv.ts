@@ -1,6 +1,10 @@
 import { mkdtemp, rm } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { pixelScale } from 'nebulosa/src/astronomy/formulas'
+import { localSiderealTime } from 'nebulosa/src/astronomy/observer/location'
+import { timeUnix } from 'nebulosa/src/astronomy/time/time'
+import { ASEC2RAD } from 'nebulosa/src/core/constants'
 import type { MountCommander } from 'nebulosa/src/devices/commanders/mount'
 import type { Camera, Mount } from 'nebulosa/src/devices/indi/device'
 import { type OperationFailureReason, type OperationHandle, type OperationResult, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
@@ -15,7 +19,7 @@ import { SYSTEM_CAMERA_CAPTURE_CLOCK } from 'nebulosa/src/observation/capture/ty
 import { type CaptureFrameRegistry, captureFrameId } from './captureframes'
 import type { CaptureFrame, CaptureSettings } from './captures'
 import { busy, type ClientResolver, type CommandRequest, connectedDevice, unsupported } from './commands'
-import type { DarvAnalyzer, DarvMeasurementResult, DarvTrail } from './darv.analysis'
+import { type DarvAnalyzer, type DarvFrameGeometry, darvErrorEstimate, type DarvMeasurementResult, type DarvTrail } from './darv.analysis'
 import type { DeviceRegistry } from './devices'
 import { errorResponse } from './http'
 import type { ImageStore } from './images'
@@ -33,7 +37,8 @@ import { type OperationDevice, type OperationRegistry, settledResult } from './o
 // stays on between measurements until the finish, which stops it when the operator asks for it and the mount is free.
 // Once the devices are released, the slew-rate preset the runner replaced is restored if the mount is free, and the
 // frame is analyzed on a worker without a sky transform, so the drift is unsigned and in pixels per
-// second, never a polar error. A session belongs to the server: it survives tab reloads and workspace changes.
+// second. With the focal length of the request, the pixel size the camera reports (else the one declared for its equipment), and the site and pointing the mount
+// reported as the exposure started, it is turned into the size of the polar error of the axis adjusted. A session belongs to the server: it survives tab reloads and workspace changes.
 // Durations are seconds, instants Unix milliseconds. Records live in memory, the latest session per camera.
 
 // Settings of the frame of a measurement; its exposure is derived from the leg duration, and its type is LIGHT.
@@ -43,8 +48,11 @@ export type DarvCaptureSettings = Pick<CaptureSettings, 'gain' | 'offset' | 'bin
 export interface DarvMeasurementRequest extends CommandRequest {
 	// Camera settings of the frame.
 	readonly capture: DarvCaptureSettings
-	// Knob the operator is adjusting; it only orients the operator, the measurement is the same.
+	// Knob the operator is adjusting; the measurement is the same, and the polar error is estimated for it.
 	readonly axis: DarvExposureMode
+	// Effective focal length of the telescope the camera images through, focal multiplier included, in millimeters, > 0;
+	// with the pixel size of the camera it gives the scale of the frame. Absent estimates no polar error.
+	readonly focalLength?: number
 	// Direction of the outbound RA motion.
 	readonly direction: PolarAlignmentDirection
 	// Name of the slew-rate preset of the motions; one the mount announces.
@@ -199,6 +207,13 @@ interface Measurement {
 	analysis?: AbortController
 	// Whether the operator aborted it, which also skips an analysis that did not start yet.
 	aborted?: boolean
+	// Where the frame was taken from, recorded as the exposure started; absent without the optics or the site.
+	geometry?: Omit<DarvFrameGeometry, 'hourAngle'> & {
+		// Longitude of the mount's site, in radians, east positive.
+		readonly longitude: number
+		// Right ascension of date the mount pointed at, in radians.
+		readonly rightAscension: number
+	}
 }
 
 // A session while its service knows it.
@@ -234,6 +249,7 @@ export class DarvSessions {
 		readonly analyzer: Pick<DarvAnalyzer, 'analyze'>,
 		readonly listener: DarvListener,
 		readonly auxiliaryDir: string = tmpdir(),
+		readonly declaredPixelSize: (camera: OperationDevice) => number | undefined = () => undefined,
 	) {}
 
 	// Returns the latest session of every camera.
@@ -373,7 +389,7 @@ export class DarvSessions {
 		const generation = (session.summary.measurements.at(-1)?.generation ?? 0) + 1
 		const running: Measurement = { generation }
 		const record = this.operations.run('mount.darv', [session.summary.camera, session.summary.mount], token, () => {
-			const handle = this.#run(session, generation, camera, mount, request)
+			const handle = this.#run(session, running, camera, mount, request)
 			running.handle = handle
 			return handle.result
 		})
@@ -392,7 +408,8 @@ export class DarvSessions {
 
 	// Starts the operation of a measurement, which runs the runner and decodes the frame into the image store before
 	// releasing the devices. Resolves the id of the capture document.
-	#run(session: Session, generation: number, camera: Camera, mount: Mount, request: Omit<DarvMeasurementRequest, 'token'>): OperationHandle<string> {
+	#run(session: Session, running: Measurement, camera: Camera, mount: Mount, request: Omit<DarvMeasurementRequest, 'token'>): OperationHandle<string> {
+		const { generation } = running
 		const resources: ResourceRequest[] = [
 			{ key: resourceKey(camera), device: camera },
 			{ key: resourceKey(mount), device: mount },
@@ -416,7 +433,16 @@ export class DarvSessions {
 					mount,
 					camera,
 					{ direction: request.direction, slewRate: request.slewRate, legDuration: request.legDuration, capture: { ...request.capture, compressed: false } },
-					{ mountCommander: this.commander, cameraCapturer: this.capturer, clock: { ...SYSTEM_CAMERA_CAPTURE_CLOCK, delay: abortableDelay }, framePath: path, listener: (event) => this.#progress(session, generation, event) },
+					{
+						mountCommander: this.commander,
+						cameraCapturer: this.capturer,
+						clock: { ...SYSTEM_CAMERA_CAPTURE_CLOCK, delay: abortableDelay },
+						framePath: path,
+						listener: (event) => {
+							if (event.type !== 'slewRate' && event.phase === 'exposing') running.geometry = darvFrameGeometry(camera, this.declaredPixelSize(session.summary.camera), mount, request)
+							this.#progress(session, generation, event)
+						},
+					},
 				)
 
 				if (!result.ok) return result
@@ -469,7 +495,11 @@ export class DarvSessions {
 
 				try {
 					const analyzed = await this.analyzer.analyze(result.value, measurement!.timing!, measurement!.request.direction, analysis.signal)
-					const { trails, ...summary } = analyzed
+					const { trails, ...analyzedSummary } = analyzed
+					const middle = measurement!.exposureStartedAt === undefined ? undefined : measurement!.exposureStartedAt + measurement!.timing!.exposure * 500
+					const geometry = running.geometry && middle !== undefined ? { ...running.geometry, hourAngle: localSiderealTime(timeUnix(middle / 1000, true), running.geometry.longitude) - running.geometry.rightAscension } : undefined
+					const estimatedError = geometry && darvErrorEstimate(analyzed, measurement!.request.axis, geometry)
+					const summary: DarvMeasurementResult = { ...analyzedSummary, ...(estimatedError && { estimatedError }) }
 					session.trails.push({ generation, imageId: result.value, trails })
 					this.#patch(session, generation, { state: 'ready', result: summary, endedAt: Date.now() })
 				} catch (error) {
@@ -566,4 +596,17 @@ export function createDarvRoutes(darv: DarvSessions) {
 			POST: async (req) => darv.start(req.params.id, req.params.deviceId, (await req.json()) as DarvRequest),
 		},
 	} as const satisfies Bun.Serve.Routes<undefined, string>
+}
+
+// Returns where a DARV frame is taken from as its exposure starts: the scale from the focal length of the request, the
+// unbinned pixel size the camera reports, else the one declared for its equipment (micrometers), and the binning of the
+// frame, with the site the mount reports and the right ascension of date it points at; undefined without a focal length,
+// a pixel size, a site, or a position.
+export function darvFrameGeometry(camera: Pick<Camera, 'pixelSize'>, declared: number | undefined, mount: Pick<Mount, 'hasGeographicCoordinate' | 'geographicCoordinate' | 'hasEquatorialCoordinate' | 'equatorialCoordinate'>, request: Pick<DarvMeasurementRequest, 'focalLength' | 'capture'>): Measurement['geometry'] {
+	const { focalLength } = request
+	const pixelSize = camera.pixelSize.x > 0 ? camera.pixelSize.x : declared
+	if (focalLength === undefined || !(focalLength > 0) || pixelSize === undefined || !(pixelSize > 0) || !mount.hasGeographicCoordinate || !mount.hasEquatorialCoordinate) return undefined
+	const scale = pixelScale(pixelSize * request.capture.binX, focalLength) * ASEC2RAD
+	const { latitude, longitude } = mount.geographicCoordinate
+	return { latitude, longitude, rightAscension: mount.equatorialCoordinate.rightAscension, scale }
 }

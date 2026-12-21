@@ -1,6 +1,6 @@
 import type { SensorCharacterizationRecord } from 'api'
 import { skyLimitedExposure } from 'nebulosa/src/astronomy/formulas'
-import { medianOf } from 'nebulosa/src/math/numerical/statistics'
+import { medianBySelectionOf } from 'nebulosa/src/math/numerical/statistics'
 
 // Sky-limited exposure hint of the last frame of Camera Acquisition: from the background Frame Metrics measured on a light
 // and the Sensor Characterization of the same camera equipment and operating point, the exposure from which the sky noise
@@ -51,8 +51,8 @@ export function matchingCharacterization(records: readonly SensorCharacterizatio
 
 // Returns the median of the defined values, or undefined without one.
 function medianOfDefined(values: readonly (number | undefined)[]) {
-	const defined = values.filter((value): value is number => value !== undefined && Number.isFinite(value)).toSorted((a, b) => a - b)
-	return defined.length > 0 ? medianOf(defined) : undefined
+	const defined = values.filter((value): value is number => value !== undefined && Number.isFinite(value))
+	return defined.length > 0 ? medianBySelectionOf(defined) : undefined
 }
 
 // Returns the hint of a measured light from the characterization of its operating point; undefined when the result has no

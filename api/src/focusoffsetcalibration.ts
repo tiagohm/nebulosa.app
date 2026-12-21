@@ -1,7 +1,7 @@
 import type { Camera, Focuser, Wheel } from 'nebulosa/src/devices/indi/device'
 import { failedOperationResult, type OperationFailureReason, successfulOperationResult } from 'nebulosa/src/devices/orchestration/operation'
 import { type ResourceRequest, type ResourceReservationOwner, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
-import { medianOf } from 'nebulosa/src/math/numerical/statistics'
+import { medianBySelectionOf } from 'nebulosa/src/math/numerical/statistics'
 import type { AutoFocusRequest, AutoFocusSessions } from './autofocus'
 import { CameraSessionRegistry } from './camerasessions'
 import { type ClientResolver, type CommandRequest, refusalResponse, resolveConnected } from './commands'
@@ -185,8 +185,7 @@ export function calibrationResults(runs: readonly FocusOffsetCalibrationRun[], f
 		}
 
 		if (samples.length === 0) return { slot, name, samples }
-		const sorted = samples.toSorted((a, b) => a - b)
-		return { slot, name, samples, offset: Math.round(medianOf(sorted)), spread: Math.max(...samples) - Math.min(...samples) }
+		return { slot, name, samples, offset: Math.round(medianBySelectionOf(samples.slice())), spread: Math.max(...samples) - Math.min(...samples) }
 	})
 }
 

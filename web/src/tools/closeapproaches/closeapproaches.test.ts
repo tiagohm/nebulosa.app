@@ -535,7 +535,7 @@ describe('formats', () => {
 describe('handoff', () => {
 	test('another tool opens the tool on one object, which selects its next approach', async () => {
 		const state = newState()
-		const route = proxy<RouteState>({ route: { workspace: 'tools', tool: 'minor-bodies' }, lastPlaces: {} })
+		const route = proxy<RouteState>({ route: { workspace: 'planner', tool: 'observing-planner' }, lastPlaces: {} })
 		const paths: unknown[] = []
 		showCloseApproachesOf({ spkId: '20099942', name: '99942 Apophis' }, state, route, { pushState: (_: unknown, __: string, path?: string | URL | null) => void paths.push(path) })
 		expect(route.route).toEqual({ workspace: 'tools', tool: 'close-approaches' })

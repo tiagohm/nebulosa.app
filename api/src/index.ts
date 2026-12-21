@@ -14,6 +14,7 @@ import { CaptureFilters } from './capturefilter'
 import { CaptureFrameRegistry, createCaptureFrameRoutes } from './captureframes'
 import { CameraCaptures, createCaptureRoutes } from './captures'
 import { CloseApproachesService, createCloseApproachRoutes } from './closeapproaches'
+import { findDevice } from './commands'
 import { type ConnectionStatus, type ConnectRequest, connectionId, connections, createConnectionRoutes, savedConnectRequest } from './connection'
 import { createAlpacaDiscoveryRoutes } from './connection.discovery'
 import { SqliteOpenConnectionStore } from './connection.store'
@@ -52,6 +53,7 @@ import { errorResponse } from './http'
 import { createImageRoutes, images } from './images'
 import { createImageStackingRoutes, ImageStacking } from './imagestacking'
 import { DEFAULT_IMAGE_STACKING_DIRECTORY, ImageStackingStore } from './imagestacking.store'
+export type { StackingRejectionReason, StackingRelativeRejection, StackingRelativeSelection, StackingSelection } from './imagestacking.selection'
 import { createImageStatisticsRoutes, ImageStatisticsService } from './imagestatistics'
 import { createIndiRoutes, IndiPropertyService } from './indi'
 import { IndiMessageService } from './indimessages'
@@ -75,6 +77,7 @@ import { createMountPointingRoutes, MountPointingSessions } from './mountpointin
 import { PointingModelStore } from './mountpointing.store'
 import { createMountRemoteControlRoutes, MountRemoteControlService } from './mountremotecontrol'
 import { createMountRoutes, MountCommands } from './mounts'
+import { MountSiteSync } from './mountsitesync'
 import { createNightReportRoutes, NightReportService } from './nightreport'
 import { createNotificationRoutes, NotificationService } from './notifications'
 import { createNotificationForwardingRoutes, NOTIFICATION_SECRET_KEY_VARIABLE, NotificationForwarder } from './notifications.forwarding'
@@ -487,7 +490,7 @@ export type {
 	SequencerWindowsRequest,
 } from './sequencer'
 export type { SequencerAcknowledgement, SequencerIssue, SequencerIssueCode, SequencerRelations, SequencerStartRequest, SequencerValidationReport } from './sequencer.validation'
-export type { SequencerInterval, SequencerNightWindows, SequencerTargetNight } from './sequencer.windows'
+export type { SequencerInterval, SequencerMoonStretch, SequencerNightWindows, SequencerTargetNight } from './sequencer.windows'
 export type { SequencerLogEntry, SequencerNoticeKind, SequencerRunEvent, SequencerRunLife, SequencerRunSnapshot } from './sequencer.runner'
 export type { SequencerActionKind, SequencerForecast, SequencerForecastEvent, SequencerForecastTrigger, SequencerGuidingFacts, SequencerTimedAutoFocus } from './sequencer.policy'
 export type {
@@ -1078,7 +1081,7 @@ export type { FrameMetrics } from './framemetrics.analysis'
 export type { LiveCalibrationFallback, LiveFilterCalibration, LiveMasterKind, LiveStackingCalibration } from './livestacking.groups'
 export type { LiveProductCohort, LiveStackingProduct } from './livestacking.store'
 export type { DarvCaptureSettings, DarvEvent, DarvFinishRequest, DarvMeasurement, DarvMeasurementRequest, DarvMeasurementState, DarvMeasurementTrails, DarvRequest, DarvSession, DarvSessionState, DarvSessionSummary, DarvSnapshot, DarvStartResponse } from './darv'
-export type { DarvMeasurementResult, DarvMeasurementStatus, DarvTrail } from './darv.analysis'
+export type { DarvErrorEstimate, DarvMeasurementResult, DarvMeasurementStatus, DarvTrail } from './darv.analysis'
 export type {
 	DarkLibraryWizardAttempt,
 	DarkLibraryWizardCaptureSettings,
@@ -1284,10 +1287,12 @@ export type {
 	EquipmentMergeRequest,
 	EquipmentProfileRequest,
 	EquipmentSaveRequest,
+	EquipmentSiteSyncRequest,
 	EquipmentSensor,
 	EquipmentSnapshot,
 	EquipmentUnlinkRequest,
 	EquipmentUsage,
+	MountSiteSyncSetting,
 } from './equipment'
 export type { CameraModel, CameraModelCatalog, TelescopeModel, TelescopeModelCatalog } from './equipmentcatalog.models'
 export type {
@@ -1331,7 +1336,10 @@ ssdRequests.useOnline(onlineServices.request)
 // its equipment setups and its removal change.
 const workspace = new Workspace(database, (event) => {
 	broadcast(event)
-	if (event.type === 'observingSite:removed') observatoryCameras.siteRemoved(event.id)
+	if (event.type === 'observingSite:removed') {
+		observatoryCameras.siteRemoved(event.id)
+		equipment.siteRemoved(event.id)
+	}
 	if (event.type === 'profile:removed') equipment.profileChanged(event.id)
 	else if (event.type === 'profile:updated') equipment.profileChanged(event.profile.id)
 })
@@ -1352,8 +1360,11 @@ const equipment = new EquipmentRegistry(database, {
 		broadcast(event)
 		duplicates.consume(event)
 		notifications.consume(event)
-		// A device that resolves may be what a restored arm of Safety waits for.
-		if (event.type === 'equipment:resolved') safety.consume(event)
+		// A device that resolves may be what a restored arm of Safety waits for, or a mount the site sync waits for.
+		if (event.type === 'equipment:resolved') {
+			safety.consume(event)
+			mountSiteSync.consume(event)
+		}
 		if (event.type === 'equipment:removed') {
 			captureFrames.equipmentRemoved(event.id, event.mergedInto)
 			campaigns.equipmentRemoved()
@@ -1463,6 +1474,20 @@ events.subscribe((event) => mountLimits.consume(event))
 
 // Mount commands and nudge sessions over the devices of the open connections, whose GoTos a model in force corrects.
 const mounts = new MountCommands(connections.devices, (id) => connections.client(id), skyLocator, operations, broadcast, undefined, corrections, safetyInterlocks, mountLimits)
+
+// Site and clock sent to a mount when it connects, for the mounts whose equipment the operator turned it on for, through
+// the mount commands; its outcomes are published, and the notifications warn of the failed ones.
+const mountSiteSync = new MountSiteSync({
+	mount: (connectionId, deviceId) => findDevice({ devices: connections.devices, client: (id) => connections.client(id) }, connectionId, 'mount', deviceId),
+	equipmentOf: (connectionId, deviceId) => equipment.resolvedEquipment({ connectionId, deviceId }),
+	settingOf: (id) => equipment.siteSyncOf(id),
+	site: (id) => workspace.site(id),
+	available: (mount) => operations.available(mount),
+	setSite: (connectionId, deviceId, request) => mounts.setSite(connectionId, deviceId, request),
+	setTime: (connectionId, deviceId, request) => mounts.setTime(connectionId, deviceId, request),
+	publish,
+})
+events.subscribe((event) => mountSiteSync.consume(event))
 
 // LX200 and Stellarium listeners exposing the mounts of the open connections to planetarium programs, commanding them
 // through the shared commander of the mount commands; a listener stops with its mount or connection.
@@ -1683,7 +1708,22 @@ const darvAnalyzer = new DarvAnalyzer(images)
 
 // DARV sessions of the cameras of the open connections, moving the mounts with the commander of the mount commands,
 // taking their frames with the capturer of the captures, and analyzing them on a worker of their own.
-const darv = new DarvSessions(connections.devices, (id) => connections.client(id), operations, mounts.commander, captures.capturer, images, captureFrames, darvAnalyzer, publish)
+const darv = new DarvSessions(
+	connections.devices,
+	(id) => connections.client(id),
+	operations,
+	mounts.commander,
+	captures.capturer,
+	images,
+	captureFrames,
+	darvAnalyzer,
+	publish,
+	undefined,
+	(camera) => {
+		const id = equipment.resolvedEquipment(camera)
+		return id === undefined ? undefined : equipment.equipmentSensor(id)?.pixelSize
+	},
+)
 
 // Projects of light frames for Image Stacking, which need no connection and hold no device. Imports never read the
 // directories of Nebulosa: its stacks and the Calibration Library.
@@ -1898,6 +1938,7 @@ const sequencer = new SequencerService(new SequencerPlanStore(database), sequenc
 		flip: meridianFlipExecutor,
 		monitor: meridianFlip,
 		limits: mountLimits,
+		frameMetrics,
 	},
 	setup: (profileId) => {
 		const profile = workspace.profile(profileId)

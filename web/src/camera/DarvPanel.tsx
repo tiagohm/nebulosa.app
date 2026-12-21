@@ -7,6 +7,7 @@ import { type RoleAvailability, roleAvailability } from '../equipment/availabili
 import { EquipmentSetupButton } from '../equipment/EquipmentSetupButton'
 import type { RoleDevice } from '../equipment/useEquipment'
 import { formatExposureTime, formatPercent, formatSentence } from '../format'
+import { effectiveFocalLength } from '../framing/geometry'
 import { operationsState } from '../operations'
 import { activeProfile, darvSettings, exposureSettings, profileState, setDarvSettings } from '../profile/profile'
 import { type CameraIdentity, DARV_MAXIMUM_LEG_DURATION, DARV_MINIMUM_LEG_DURATION, type DarvSettings } from '../profile/schema'
@@ -43,6 +44,7 @@ import {
 	darvBlocker,
 	type DarvDriftReading,
 	darvDriftReading,
+	darvErrorText,
 	darvMeasurementRequest,
 	darvMeasuring,
 	darvMountSupport,
@@ -68,8 +70,9 @@ import {
 // Camera Acquisition, but never its exposure time, which is derived from the leg duration. The camera is the panel's
 // target and the mount the MOUNT of the active equipment setup; a missing or unsuitable mount says why. The form is the camera's, kept in the profile, and is locked showing the values
 // applied while a measurement runs; the session is the server's, shown here whichever tab started it, and keeps
-// running when the panel unmounts. The drift is in pixels per second: DARV never solves its frames, so it is never
-// converted into a polar error, and it is compared only between measurements of equal settings.
+// running when the panel unmounts. The drift is in pixels per second, compared only between measurements of equal
+// settings; with the focal length of the main telescope for the Main Camera, the server also estimates the size of the
+// polar error of the axis adjusted (the other one assumed aligned), shown under it, while its sign stays the knob loop's.
 
 // Camera a DARV panel measures with and the forms it edits.
 export interface DarvTarget {
@@ -82,10 +85,13 @@ export interface DarvTarget {
 	// Camera whose forms are edited; absent when the profile has no saved connection, so the defaults are shown and
 	// nothing is kept.
 	readonly settings?: CameraIdentity
+	// Whether the camera is the Main Camera of the setup, imaging through the main telescope, whose focal length gives the
+	// scale the polar error is estimated with.
+	readonly main?: boolean
 }
 
 // DARV panel sections of a camera.
-export function DarvSections({ device, availability, mount, settings: identity }: DarvTarget) {
+export function DarvSections({ device, availability, mount, settings: identity, main = false }: DarvTarget) {
 	const profiles = useSnapshot(profileState)
 	const runtime = useSnapshot(darvRuntime)
 	const operations = useSnapshot(operationsState)
@@ -126,7 +132,7 @@ export function DarvSections({ device, availability, mount, settings: identity }
 
 	function measure() {
 		if (!device || !mount.device || slewRate === undefined) return
-		const body = darvMeasurementRequest(settings, exposure, slewRate, capabilities)
+		const body = darvMeasurementRequest(settings, exposure, slewRate, capabilities, main ? effectiveFocalLength(profile.settings.mainTelescope) : undefined)
 		if (session && sameMount) void repeatDarv(darvRuntime, session, body)
 		else void startDarv(darvRuntime, device.connectionId, device.id, { connectionId: mount.device.connectionId, deviceId: mount.device.id }, body)
 	}
@@ -150,6 +156,7 @@ export function DarvSections({ device, availability, mount, settings: identity }
 				{session && <SessionState session={session} latest={latest} />}
 				{measuring && latest && <MeasurementProgress measurement={latest} />}
 				{reading && <DriftReadout reading={reading} ended={!open} />}
+				{latest?.result?.estimatedError && <span className="text-sm text-ink-200 tabular-nums">{darvErrorText(latest.result.estimatedError)}</span>}
 				{notes.length > 0 && <Notice warning>{notes.join(' ')}</Notice>}
 				{advice && <Notice>{advice}</Notice>}
 				{reading && reading.measurement.result!.trailCount > 0 && <Notice>{trailKey(DARV_AXIS_LABELS[reading.measurement.request.axis])}</Notice>}
@@ -283,7 +290,7 @@ function Result({ measurement }: { readonly measurement: DarvMeasurement }) {
 					{formatPercent(result.confidence)}
 				</DataRow>
 			</DataList>
-			<Notice>The drift is how fast the return trail separates from the outbound one, across the RA motion, in pixels per second; it is not a polar error, and it compares only between measurements of equal settings.</Notice>
+			<Notice>The drift is how fast the return trail separates from the outbound one, in pixels per second; the polar error assumes the other axis is aligned.</Notice>
 		</CollapsibleSection>
 	)
 }

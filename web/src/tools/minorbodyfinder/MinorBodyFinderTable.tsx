@@ -40,7 +40,7 @@ import {
 	toggleMinorBodyChecked,
 } from './minorbodyfinder'
 
-// Table of the Minor Bodies tool: one row per body JPL predicts observable during the night, in JPL's order, paged by the
+// Table of the asteroids and comets of Discover: one row per body JPL predicts observable during the night, in JPL's order, paged by the
 // server. What SBDB says of a row (its class, first observation, and orbit quality) fills in once its page is enriched,
 // and says so meanwhile. Rise and set are the crossings of the elevation limit of the search; a time while it is not dark
 // is dimmed and marked "tw". A new search keeps the rows, dimmed, until its answer replaces them, and can be abandoned.

@@ -71,7 +71,6 @@ export function toolReadiness(id: ToolId, planned: boolean, context: ToolReadine
 			if (context.safetyBlocker) return { label: 'Not ready', tone: 'muted', reason: context.safetyBlocker }
 			return undefined
 		case 'astro-weather':
-		case 'minor-bodies':
 		case 'night-report':
 			return context.site ? undefined : { label: 'Needs site', tone: 'muted', reason: 'Set the observing site of this profile.' }
 		case 'observatory-cameras':

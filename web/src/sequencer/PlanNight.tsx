@@ -5,7 +5,7 @@ import { formatClockTime, formatSpan } from '../format'
 import { SectionHeading } from '../ui/SectionHeading'
 import { TONE_TEXT } from '../ui/StatusBadge'
 import { useNow } from '../useNow'
-import { NightTimeline, type TimelineLane } from './NightTimeline'
+import { laneOfNight, NightTimeline, type TimelineLane } from './NightTimeline'
 import { endStepsOf, overheadTitle, startStepsOf } from './plan'
 import { formatNightDuration, OUTCOME_LABELS, OUTCOME_TONES, sequencerState } from './sequencer'
 
@@ -44,10 +44,7 @@ export function PlanNight({ detail, zone, timeline, words = true, heading = 'Ton
 	const targets = plan.targets.filter((target) => target.enabled)
 	const nightOf = (targetId: string) => night.targets.find((each) => each.targetId === targetId)
 	const stateOf = (targetId: string): TimelineLane['state'] => (run?.target?.targetId === targetId ? (waiting ? 'planned' : 'current') : outcomes.get(targetId) && outcomes.get(targetId)!.outcome !== 'pending' ? 'done' : 'planned')
-	const lanes = targets.map((target) => {
-		const each = nightOf(target.id)
-		return { id: target.id, name: target.name, window: each?.window, scheduled: each?.scheduled, unreached: each !== undefined && each.window !== undefined && each.needed > 0 && !each.scheduled, state: stateOf(target.id) }
-	})
+	const lanes: TimelineLane[] = targets.map((target) => ({ id: target.id, name: target.name, ...laneOfNight(nightOf(target.id)), state: stateOf(target.id) }))
 	const latest = Math.max(...lanes.flatMap((lane) => (lane.state !== 'done' && lane.scheduled ? [lane.scheduled.end] : [])))
 	const first = lanes.find((lane) => lane.scheduled)?.scheduled
 	// The wait for the first target imaged, after the start steps, when it opens later than the start ends its wait.
@@ -89,7 +86,9 @@ export function PlanNight({ detail, zone, timeline, words = true, heading = 'Ton
 									<span className={cn('ml-auto text-right', !window || short || lane.unreached ? TONE_TEXT.warning : 'text-ink-200')} title={overheadTitle(night)}>
 										{taken && waiting && window ? `Next · opens ${formatClockTime(window.start, zone)} · ` : taken ? 'Now · ' : ''}
 										{!window
-											? 'No window tonight'
+											? lane.moonAllNight
+												? 'Moon too close all night'
+												: 'No window tonight'
 											: needed === 0
 												? 'Complete'
 												: lane.unreached

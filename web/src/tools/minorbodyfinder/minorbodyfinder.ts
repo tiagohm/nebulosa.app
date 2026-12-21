@@ -42,7 +42,7 @@ import { kernelWindow, MAX_WINDOW_MONTHS } from '../spicekernels/elements'
 import { epochOf } from '../spicekernels/format'
 import { generateKernelFor, generateSpiceKernelBatch, MAX_BATCH_OBJECTS, spiceKernelsState } from '../spicekernels/spicekernels'
 
-// State of the Minor Bodies tool, tab-lived and never sent anywhere: the filters being edited, those of the list shown,
+// State of the asteroids and comets of Discover, tab-lived and never sent anywhere: the filters being edited, those of the list shown,
 // the row selected, and what is known of its object. JPL selects and orders the bodies observable during the night, and
 // the server keeps the list and pages it, so nothing here sorts or filters rows; a new order or filter asks for page 1
 // again. What SBDB says of the rows of a page arrives after the page. Every request is behind a guard of its own, so an

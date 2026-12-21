@@ -1,4 +1,4 @@
-import type { CameraSensor, DeviceResolution, DeviceSummary, Equipment, EquipmentBindRequest, EquipmentCreateFields, EquipmentCreateRequest, EquipmentFields, EquipmentKind, EquipmentSensor, EquipmentSnapshot, ServerEvent } from 'api'
+import type { CameraSensor, DeviceResolution, DeviceSummary, Equipment, EquipmentBindRequest, EquipmentCreateFields, EquipmentCreateRequest, EquipmentFields, EquipmentKind, EquipmentSensor, EquipmentSiteSyncRequest, EquipmentSnapshot, MountSiteSyncSetting, ObservingSite, ServerEvent } from 'api'
 import { proxy } from 'valtio'
 import { formatPixelSize } from '../format'
 import { type ApiFetch, browserFetch, jsonInit, responseError } from '../http'
@@ -64,13 +64,10 @@ export async function refreshInventory(state: InventoryState, request: ApiFetch 
 // Applies an event of the inventory; any other event is ignored.
 export function handleInventoryEvent(state: InventoryState, event: ServerEvent) {
 	switch (event.type) {
-		case 'equipment:updated': {
+		case 'equipment:updated':
 			refreshes.updated(`equipment:${event.equipment.id}`)
-			const index = state.equipment.findIndex((entry) => entry.id === event.equipment.id)
-			if (index >= 0) state.equipment[index] = event.equipment
-			else state.equipment.push(event.equipment)
+			applyEquipment(state, event.equipment)
 			return
-		}
 		case 'equipment:removed':
 			refreshes.updated(`equipment:${event.id}`)
 			state.equipment = state.equipment.filter((entry) => entry.id !== event.id)
@@ -186,6 +183,14 @@ function failure(error: unknown) {
 	return error instanceof Error ? error.message : String(error)
 }
 
+// Puts a record the server published or answered with into the inventory, unless it holds a later revision of it, so a
+// late event of an earlier edit never undoes a later one.
+function applyEquipment(state: InventoryState, equipment: Equipment) {
+	const index = state.equipment.findIndex((entry) => entry.id === equipment.id)
+	if (index < 0) state.equipment.push(equipment)
+	else if (state.equipment[index].revision <= equipment.revision) state.equipment[index] = equipment
+}
+
 // Sends a request of the inventory whose answer the events of the server already apply. Returns the error message of a
 // refusal, or undefined.
 async function command(path: string, init: RequestInit, request: ApiFetch): Promise<string | undefined> {
@@ -272,6 +277,34 @@ export function checkEquipmentFields(state: { readonly equipment: readonly Pick<
 // message of a refusal, such as another tab having saved it first.
 export function saveEquipment(id: string, fields: EquipmentFields, revision: number, request: ApiFetch = browserFetch) {
 	return command(`/api/equipment/${encodeURIComponent(id)}`, jsonInit('PUT', { ...fields, revision }), request)
+}
+
+// Turns on (siteSync) or off (undefined) the site and clock sent to a mount equipment when it connects, edited from
+// revision, and puts the record saved into state at once, so an edit right after it is made from its revision rather
+// than wait for its event. Returns the error message of a refusal, such as another tab having saved it first or the site
+// having been deleted.
+export async function saveSiteSync(id: string, siteSync: MountSiteSyncSetting | undefined, revision: number, request: ApiFetch = browserFetch, state: InventoryState = inventoryState): Promise<string | undefined> {
+	try {
+		const response = await request(`/api/equipment/${encodeURIComponent(id)}/site-sync`, jsonInit('PUT', { ...(siteSync && { siteSync }), revision } satisfies EquipmentSiteSyncRequest))
+		if (!response.ok) return await responseError(response)
+		applyEquipment(state, (await response.json()) as Equipment)
+		return undefined
+	} catch (error) {
+		return failure(error)
+	}
+}
+
+// Returns the words of what a mount equipment is sent when it connects, such as "Site and clock sent on connect:
+// Itabirito", or undefined while it is off; a site no longer saved reads as unknown.
+export function siteSyncText(siteSync: MountSiteSyncSetting | undefined, sites: readonly Pick<ObservingSite, 'id' | 'name'>[]) {
+	if (!siteSync) return undefined
+	const name = sites.find((site) => site.id === siteSync.siteId)?.name ?? 'an unknown site'
+	return `${siteSync.clock ? 'Site and clock' : 'Site'} sent on connect: ${name}`
+}
+
+// Returns the names of the mount equipment that send a site when they connect, for the confirmation of its deletion.
+export function mountsSendingSite(equipment: readonly Pick<Equipment, 'kind' | 'name' | 'siteSync'>[], siteId: string) {
+	return equipment.filter((entry) => entry.kind === 'mount' && entry.siteSync?.siteId === siteId).map((entry) => entry.name)
 }
 
 // Returns the sensor a camera device reports as an equipment declares it (pixels, micrometers), or undefined.

@@ -21,8 +21,12 @@ const SIDE_NAMES_PX = 320
 const NAMES_PX = 91
 
 // How a span of a lane is drawn: an outline for a stretch something is possible in, such as a window, and a fill for a
-// stretch it happens in, solid, in Ember for the one going on now, faded for one over, or faint for one left out.
-export type NightBandLook = 'outline' | 'solid' | 'active' | 'faded' | 'faint'
+// stretch it happens in, solid, in Ember for the one going on now, faded for one over, or faint for one left out, and a
+// hatch in the warning color for a stretch a limit rules out.
+export type NightBandLook = 'outline' | 'solid' | 'active' | 'faded' | 'faint' | 'ruledOut'
+
+// Classes of the hatch of a stretch a limit rules out: 1.5 px stripes in the warning color, 5 px apart, at 45°.
+const RULED_OUT_HATCH = 'bg-[repeating-linear-gradient(135deg,var(--color-warning)_0_1.5px,transparent_1.5px_5px)] opacity-70'
 
 // A span of a lane.
 export interface NightBandSpan extends TimeSpan {
@@ -101,6 +105,7 @@ const SPAN_LOOKS: Readonly<Record<NightBandLook, string>> = {
 	active: 'inset-y-0.5 bg-accent',
 	faded: 'inset-y-0.5 bg-ink-300/50',
 	faint: 'inset-y-0.5 bg-ink-300/30',
+	ruledOut: `inset-y-1 ${RULED_OUT_HATCH}`,
 }
 
 // Classes of the sample of a look in the legend.
@@ -110,6 +115,7 @@ const LEGEND_LOOKS: Readonly<Record<NightBandLook, string>> = {
 	active: 'h-3 w-3 bg-accent',
 	faded: 'h-3 w-3 bg-ink-300/50',
 	faint: 'h-3 w-3 bg-ink-300/30',
+	ruledOut: `h-3 w-3 ${RULED_OUT_HATCH}`,
 }
 
 // Classes of the name of a lane, by its tone.

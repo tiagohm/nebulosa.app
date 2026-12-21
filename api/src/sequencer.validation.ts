@@ -81,6 +81,7 @@ export type SequencerIssueCode =
 	| 'mountParked'
 	| 'filtersWithoutOffsets'
 	| 'redundantTemperatureFocus'
+	| 'hfdFocusUnmeasured'
 	| 'outsideMountLimits'
 	| 'roofLeftOpen'
 	| 'coverLeftOpen'
@@ -325,7 +326,8 @@ export function validateStart(input: SequencerValidationInput): SequencerValidat
 		const window = night?.window
 		const shortest = Math.min(...target.blocks.filter((block) => block.enabled).map((block) => block.exposure))
 
-		if (!window) warn({ code: 'noWindow', message: `${target.name} has no window tonight`, targetId: target.id })
+		if (!window && night && night.intervals.length === 0 && night.moon.length > 0) warn({ code: 'noWindow', message: `${target.name} has no window tonight: the Moon is too close all night`, remedy: 'Lower its Moon limit, or image it another night', targetId: target.id })
+		else if (!window) warn({ code: 'noWindow', message: `${target.name} has no window tonight`, targetId: target.id })
 		else if ((window.end - window.start) / 1000 < shortest + DEFAULT_FRAME_OVERHEAD) warn({ code: 'shortWindow', message: `The window of ${target.name} is shorter than one frame`, targetId: target.id })
 		else if (night && night.needed > 0 && !night.scheduled) warn({ code: 'notReached', message: `${target.name} is not reached: the targets before it fill its window`, remedy: 'Move it earlier, or shorten the targets before it', targetId: target.id })
 		else if (night && night.needed > (window.end - window.start) / 1000) warn({ code: 'windowTooShortForPlan', message: `${target.name} needs more time than its window has; the run leaves it when the window closes`, targetId: target.id })
@@ -337,6 +339,7 @@ export function validateStart(input: SequencerValidationInput): SequencerValidat
 	}
 
 	if (plan.triggers.autoFocus.afterTemperatureDelta !== undefined && plan.start.temperatureCompensation) warn({ code: 'redundantTemperatureFocus', message: 'Auto Focus after a temperature change and the temperature compensation both follow the temperature' })
+	if (plan.triggers.autoFocus.afterHfdIncrease !== undefined && !plan.settings.capture.measure) warn({ code: 'hfdFocusUnmeasured', message: 'Auto Focus on a rise of the HFD never runs: the light frames are not measured', remedy: 'Measure the frames in the capture settings of the plan' })
 	if (request.relations.mainFocalLength === undefined) warn({ code: 'noMainFocalLength', message: 'The main telescope of the setup has no focal length, so the frames of the run record no image scale', remedy: 'Enter the focal length of the main telescope in the Equipment Setup' })
 
 	return { errors, warnings, acknowledgements }

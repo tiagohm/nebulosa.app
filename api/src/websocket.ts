@@ -36,6 +36,7 @@ import type { PointingActivationEvent } from './mountpointing.corrections'
 import type { MountPointingEvent } from './mountpointing.sessions'
 import type { MountRemoteControlEvent } from './mountremotecontrol'
 import type { MountNudgeEvent } from './mounts'
+import type { MountSiteSyncEvent } from './mountsitesync'
 import type { NotificationEvent } from './notifications'
 import type { ObservatoryCameraEvent } from './observatorycameras'
 import type { ObservingPlanEvent } from './observingplanner'
@@ -91,6 +92,7 @@ export type ServerEvent =
 	| MeridianFlipEvent
 	| SafetyEvent
 	| MountLimitsStoppedEvent
+	| MountSiteSyncEvent
 	| DomeSlavingEvent
 	| FocusCompensationEvent
 	| MatchedFlatsEvent

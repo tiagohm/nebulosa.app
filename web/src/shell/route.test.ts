@@ -13,6 +13,12 @@ function fakeHistory() {
 }
 
 describe('parse', () => {
+	test('the route of the former Minor Bodies tool opens the asteroids and comets of Discover, on the canonical path of the planner', () => {
+		const route = parseRoute('/tools/minor-bodies')
+		expect(route).toEqual({ workspace: 'planner', tool: 'observing-planner', discover: 'minorBodies' })
+		expect(routePath(route)).toBe('/planner/targets')
+	})
+
 	test('reads workspaces and tools', () => {
 		expect(parseRoute('/capture')).toEqual({ workspace: 'capture' })
 		expect(parseRoute('/tools/')).toEqual({ workspace: 'tools' })

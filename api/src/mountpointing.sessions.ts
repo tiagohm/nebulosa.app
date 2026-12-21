@@ -13,7 +13,7 @@ import { failedOperationResult, type OperationContext, type OperationFailureReas
 import { abortableDelay, awaitCooperativeJob } from 'nebulosa/src/devices/orchestration/operation.wait'
 import { type ResourceRequest, resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import { numericKeyword } from 'nebulosa/src/io/formats/fits/util'
-import { medianOf } from 'nebulosa/src/math/numerical/statistics'
+import { medianBySelectionOf } from 'nebulosa/src/math/numerical/statistics'
 import { type Angle, normalizeAngle } from 'nebulosa/src/math/units/angle'
 import { toMeter } from 'nebulosa/src/math/units/distance'
 import type { CameraCapturer } from 'nebulosa/src/observation/capture/capture'
@@ -335,7 +335,7 @@ function measuredOptics(model: Readonly<PointingModelFile>): PointingOpticsFinge
 	const scales = accepted.flatMap((sample) => (sample.scale === undefined ? [] : [sample.scale * model.optics.binning]))
 	const orientations = accepted.flatMap((sample) => (sample.orientation === undefined ? [] : [normalizeAngle(sample.orientation * 2) / 2]))
 	const parity = accepted.find((sample) => sample.parity !== undefined)?.parity
-	return { ...model.optics, ...(scales.length > 0 && { scale: medianOf(scales.toSorted((a, b) => a - b)) }), ...(orientations.length > 0 && { orientation: medianOf(orientations.toSorted((a, b) => a - b)) }), ...(parity && { parity }) }
+	return { ...model.optics, ...(scales.length > 0 && { scale: medianBySelectionOf(scales) }), ...(orientations.length > 0 && { orientation: medianBySelectionOf(orientations) }), ...(parity && { parity }) }
 }
 
 // Returns the warnings with one more, keeping the latest MAXIMUM_WARNINGS.
@@ -963,7 +963,7 @@ export class MountPointingSessions {
 		if (!(angularSeparation <= MAXIMUM_SEPARATION)) return 'The solution is too far from the command'
 
 		if (session.scales.length >= MINIMUM_SCALE_SAMPLES) {
-			const median = medianOf(session.scales.toSorted((a, b) => a - b))
+			const median = medianBySelectionOf(session.scales.slice())
 			if (!(Math.abs(scale / median - 1) <= MAXIMUM_SCALE_DIFFERENCE)) return 'The image scale differs from the session'
 		}
 

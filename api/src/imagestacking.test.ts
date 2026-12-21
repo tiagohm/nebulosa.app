@@ -583,6 +583,23 @@ describe('calibration and registration planning', () => {
 		expect((await stacking.validate(projectId)).findings.some((finding) => finding.code === 'masterUnavailable')).toBeTrue()
 	})
 
+	test('relative thresholds do not apply to a filter group of fewer than five measured frames, and validation says so', async () => {
+		const { fake } = analyzer(measurements())
+		const { stacking } = open(masters().library, fake)
+		const { projectId } = await project(stacking)
+		await decide(stacking, projectId)
+		await settled(stacking, (await stacking.startAnalysis(projectId)).jobId)
+
+		await stacking.updateSettings(projectId, { references: {}, selection: { relative: { maxHfdRatio: 1.3 } } })
+		expect((await stacking.project(projectId)).settings.selection).toEqual({ relative: { maxHfdRatio: 1.3 } })
+		const skipped = (await stacking.validate(projectId)).findings.filter((finding) => finding.code === 'relativeSelectionSkipped')
+		expect(skipped.map(({ severity, groupKey }) => [severity, groupKey])).toEqual([
+			['warning', 'Ha'],
+			['warning', 'OIII'],
+		])
+		expect((await stacking.frames(projectId, {}, 0, 50)).items.every((frame) => frame.rejected === undefined)).toBeTrue()
+	})
+
 	test('a frame left out of a registration onto another reference registers again before it is stacked', async () => {
 		const { fake } = analyzer(measurements())
 		const { stacking } = open(masters().library, fake)

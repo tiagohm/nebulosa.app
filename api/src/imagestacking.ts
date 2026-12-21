@@ -4,7 +4,7 @@ import type { Writable } from 'nebulosa/src/core/types'
 import { type ChannelMixIssueCode, validateChannelMix } from 'nebulosa/src/imaging/processing/channel.composition'
 import { composeRegistrationTransforms } from 'nebulosa/src/imaging/processing/registration'
 import { frameWeight } from 'nebulosa/src/imaging/processing/stacking.combination'
-import { type SubframeRejectionReason, subframeRejectionReasons } from 'nebulosa/src/imaging/processing/subframe.selector'
+import type { SubframeQualityMetrics } from 'nebulosa/src/imaging/processing/subframe.selector'
 import { medianOf } from 'nebulosa/src/math/numerical/statistics'
 import type { CalibrationMasterDetail, ResolvePreview } from './calibrationlibrary'
 import { fileDigest } from './calibrationlibrary.analysis'
@@ -15,6 +15,7 @@ import { errorResponse } from './http'
 import { ANALYSIS_VERSION, type AnalysisCalibration, type AnalysisFrame, type FrameAnalyzer, REFERENCE_MIN_STARS, type RegistrationFrame, type RegistrationGroup, StackingAnalyzer } from './imagestacking.analysis'
 import { COMPOSITION_MEMORY_BUDGET, COMPOSITION_VERSION, type CompositionInput, type FrameCompositor, PREVIEW_SIZE, StackingCompositor } from './imagestacking.composition'
 import { DEFAULT_STACK_MEMORY_BUDGET, type FrameIntegrator, INTEGRATION_VERSION, type IntegrationFrame, type IntegrationPlan, integrationPlan, type IntegrationWorkerRequest, productHeader, StackingIntegrator, type StagedProduct } from './imagestacking.integration'
+import { appliesRelativeSelection, hasRelativeSelection, type StackingGroupMedians, type StackingRejectionReason, stackingGroupMedians, stackingRejectionReasons } from './imagestacking.selection'
 import { cohortKeyOf, filterKeyOf, isWithin, lightRoleOf, type StackingRole, stackingSourceId } from './imagestacking.sources'
 import {
 	COMPOSITE_FILE,
@@ -221,7 +222,7 @@ export interface StackingCohortPatch {
 export type StackingFindingSeverity = 'blocker' | 'review' | 'warning'
 
 // Stable code of a finding.
-export type StackingFindingCode = 'noLights' | 'multipleTargets' | 'multipleSetups' | 'unknownCamera' | 'partialCalibration' | 'flatWithoutPedestal' | 'masterUnavailable' | 'masterIncompatible' | 'analysisStale' | 'measurementFailed' | 'registrationFailed' | 'belowThresholds'
+export type StackingFindingCode = 'noLights' | 'multipleTargets' | 'multipleSetups' | 'unknownCamera' | 'partialCalibration' | 'flatWithoutPedestal' | 'masterUnavailable' | 'masterIncompatible' | 'analysisStale' | 'measurementFailed' | 'registrationFailed' | 'belowThresholds' | 'relativeSelectionSkipped'
 
 // One thing validation found.
 export interface StackingFinding {
@@ -250,8 +251,8 @@ export interface StackingValidation {
 export interface StackingFrameSummary extends StackingSourceSummary {
 	// Whether its measurement no longer describes its file or the calibration of its cohort.
 	readonly stale?: boolean
-	// Quality thresholds of the project it fails.
-	readonly rejected?: readonly SubframeRejectionReason[]
+	// Quality thresholds of the project it fails, absolute and relative to its filter group.
+	readonly rejected?: readonly StackingRejectionReason[]
 }
 
 // State of a job:
@@ -846,6 +847,7 @@ export class ImageStacking implements Disposable {
 		const project = this.#project(projectId)
 		const { group, ...rest } = filter
 		const { items, total } = this.store.sources(projectId, { ...rest, filterKey: group }, offset, limit)
+		const medians = groupMediansOf(this.#cohortFrames(projectId).values())
 		const decisions = new Map(this.store.cohorts(projectId).map((decision) => [decision.cohortId, decision]))
 		const frames: StackingFrameSummary[] = []
 
@@ -860,7 +862,7 @@ export class ImageStacking implements Disposable {
 
 			const cohortId = cohortIdOf(source.filterKey, source.cohortKey)
 			const stale = analysis.fingerprint !== analysisFingerprint(source, decisions.get(cohortId)?.calibration)
-			const rejected = analysis.quality ? subframeRejectionReasons(analysis.quality, project.settings.selection) : []
+			const rejected = analysis.quality ? stackingRejectionReasons(analysis.quality, project.settings.selection, medians.get(source.filterKey)) : []
 			frames.push({ ...summary, ...(stale && { stale }), ...(rejected.length > 0 && { rejected }) })
 		}
 
@@ -1570,6 +1572,7 @@ export class ImageStacking implements Disposable {
 		const calibrations: Record<string, AnalysisCalibration> = {}
 		const groups: GroupPlan[] = []
 		const keys = [...new Set(cohorts.map((cohort) => cohort.groupKey))].filter((key) => request.groups === undefined || request.groups.includes(key))
+		const medians = groupMediansOf(cohorts)
 
 		for (const key of keys) {
 			const outcome = analysis.groups[key]
@@ -1582,7 +1585,7 @@ export class ImageStacking implements Disposable {
 				for (const source of cohort.sources) {
 					const measured = source.analysis
 					if (measured?.fingerprint !== analysisFingerprint(source, cohort.calibration) || !measured.quality || !measured.digest || !measured.registration?.success) continue
-					if (subframeRejectionReasons(measured.quality, settings.selection).length > 0) continue
+					if (stackingRejectionReasons(measured.quality, settings.selection, medians.get(key)).length > 0) continue
 					const composed = composeRegistrationTransforms(measured.registration.transform, toProject.transform)
 					if (composed) frames.push({ source, cohortId: cohort.cohortId, inverse: composed.inverseTransform })
 				}
@@ -1924,6 +1927,7 @@ export class ImageStacking implements Disposable {
 		const pinnedGroup = settings.referenceGroup
 		const movedGroup = pinnedGroup !== undefined && analysis?.groups[pinnedGroup]?.referenceSourceId !== undefined && analysis.referenceGroup !== pinnedGroup
 		const lostReference = projectReference === undefined || !usable.has(projectReference)
+		const medians = groupMediansOf(cohorts)
 
 		for (const [groupKey, { name, sources, stale }] of groups) {
 			if (stale.length > 0) {
@@ -1944,7 +1948,9 @@ export class ImageStacking implements Disposable {
 
 			const failed = sources.filter((source) => source.analysis?.error !== undefined).map((source) => source.sourceId)
 			const unmatched = sources.filter((source) => source.analysis?.registration?.success === false).map((source) => source.sourceId)
-			const rejected = sources.filter((source) => source.analysis?.quality && subframeRejectionReasons(source.analysis.quality, settings.selection).length > 0).map((source) => source.sourceId)
+			const groupMedians = medians.get(groupKey)
+			const rejected = sources.filter((source) => source.analysis?.quality && stackingRejectionReasons(source.analysis.quality, settings.selection, groupMedians).length > 0).map((source) => source.sourceId)
+			if (hasRelativeSelection(settings.selection) && !appliesRelativeSelection(groupMedians)) findings.push({ severity: 'warning', code: 'relativeSelectionSkipped', groupKey, message: `${name} has ${framesText(groupMedians?.frames ?? 0)} measured, too few for a median: its relative thresholds do not apply` })
 			if (failed.length > 0) findings.push({ severity: 'warning', code: 'measurementFailed', groupKey, sourceIds: failed, message: `${framesText(failed.length)} of ${name} could not be measured and ${counted(failed.length, 'stays', 'stay')} out` })
 
 			if (outcome.toProject?.success === false) {
@@ -2377,4 +2383,17 @@ export function createImageStackingRoutes(stacking: ImageStacking) {
 			},
 		},
 	} as const satisfies Bun.Serve.Routes<undefined, string>
+}
+
+// Returns the medians of the measured frames of each filter group of cohorts, by group key.
+function groupMediansOf(cohorts: Iterable<{ readonly groupKey: string; readonly sources: readonly Pick<StackingSource, 'analysis'>[] }>): Map<string, StackingGroupMedians> {
+	const qualities = new Map<string, SubframeQualityMetrics[]>()
+
+	for (const { groupKey, sources } of cohorts) {
+		const group = qualities.get(groupKey) ?? []
+		for (const source of sources) if (source.analysis?.quality) group.push(source.analysis.quality)
+		qualities.set(groupKey, group)
+	}
+
+	return new Map(Array.from(qualities, ([key, group]) => [key, stackingGroupMedians(group)]))
 }

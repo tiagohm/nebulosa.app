@@ -34,7 +34,7 @@ import {
 	SORT_LABELS,
 } from './minorbodyfinder'
 
-// Filters of the Minor Bodies tool, one form for both lists in the contextual panel, grouped in sections by what a search
+// Filters of the asteroids and comets of Discover, one form for both lists in the Filters view of the planner's panel, grouped in sections by what a search
 // asks: which night, how bright and how high; which objects and orbit classes; and how recent. A span of first
 // observation narrows the night to the recent discoveries, and with the night left out lists every recent discovery
 // without one. They hold pending values until Search, which the panel's header holds, and say so while they differ from
@@ -80,7 +80,7 @@ interface MinorBodyFinderFiltersProps {
 	readonly onSearched: () => void
 }
 
-// Filters of the tool, the sections of the panel.
+// Filters of the asteroids and comets, the sections of the panel.
 export function MinorBodyFinderFilters({ formId, site, onSearched }: MinorBodyFinderFiltersProps) {
 	const state = useSnapshot(minorBodyFinderState)
 	const { draft, inputError, loading, catalogLoading } = state

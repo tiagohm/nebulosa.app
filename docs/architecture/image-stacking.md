@@ -28,5 +28,6 @@ It explains every decision and every blocker of a stack instead of guessing, so 
 - Lights are calibrated only with masters the operator chose among those the library matches; a group with none is not calibrated.
 - One analysis or run works at a time across projects, and one composition beside it, since a composition reads only published masters; measurements are kept as they arrive, so a later analysis resumes.
 - Products and composites are immutable: published group by group, reused when their inputs match, and marked stale or unavailable instead of rewritten.
+- A frame failing a quality threshold stays in the project and out of the stack. Thresholds are absolute, or relative to the median of the frame's filter group, both applying at once; a group of fewer than five measured frames applies no relative threshold, and validation says so.
 - Composition mixes masters of one project, never light frames.
 - There is no drizzle, masters and composites carry no WCS, and jobs live only in server memory.

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { angularDistanceHaversine } from 'nebulosa/src/astronomy/coordinates/coordinate'
 import { timeZoneOffsetAt, nightDate } from 'nebulosa/src/astronomy/time/temporal'
-import { medianOf } from 'nebulosa/src/math/numerical/statistics'
+import { medianBySelectionOf } from 'nebulosa/src/math/numerical/statistics'
 import type { Angle } from 'nebulosa/src/math/units/angle'
 import { type CampaignDecision, type CampaignMembership, type CampaignMembershipReason, type CampaignOptics, matchFrame } from './campaigns.match'
 import type { CameraLightFrameRecord, CaptureFrameEvent, LightFrameRecord } from './captureframes'
@@ -366,9 +366,9 @@ function frameExposure(frame: LightFrameRecord) {
 	return frame.capture?.exposure ?? frame.acquisition?.exposure
 }
 
-// Returns the median of values, or undefined without one.
+// Returns the median of values, which it reorders, or undefined without one.
 function median(values: number[]) {
-	return values.length > 0 ? medianOf(values.sort((a, b) => a - b)) : undefined
+	return values.length > 0 ? medianBySelectionOf(values) : undefined
 }
 
 // Running sums of accepted frames, per filter key.

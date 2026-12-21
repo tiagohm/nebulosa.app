@@ -21,7 +21,7 @@ import { Select } from '../ui/Select'
 import { StatusBadge } from '../ui/StatusBadge'
 import { TabStrip } from '../ui/TabStrip'
 import { DUPLICATE_SEPARATION, sequencerHandoff, takeSequencerIntent, takesHandedTarget } from './handoff'
-import { clonePlan, duplicatePlan, exportPlanFile, insertTarget, newPlan, newTarget, removeTarget, windowKey } from './plan'
+import { clonePlan, duplicatePlan, exportPlanFile, insertTarget, newPlan, removeTarget, targetFromIntent, windowKey } from './plan'
 import { type PlanCamera, PlanEditor, type PlanEditorFocus, type PlanField, type PlanSection, type PlanStepFix } from './PlanEditor'
 import { ProgressView } from './ProgressView'
 import { StopRunButton } from './RunParts'
@@ -377,8 +377,7 @@ export function SequencerWorkspace() {
 		if (!handed || !draft || !takesHandedTarget({ planId: detail?.plan.id, draftId: draft.id, baseId: base?.plan.id, running: isRunning })) return
 		const intent = takeSequencerIntent()
 		if (!intent) return
-		const target = newTarget(intent.name, intent.rightAscension, intent.declination, draft.targets.at(-1)?.blocks.at(-1)?.filter, planCamera().defaults)
-		const oriented = intent.positionAngle === undefined ? target : { ...target, orientation: { positionAngle: intent.positionAngle, flipEquivalent: true } }
+		const oriented = targetFromIntent(intent, draft.targets.at(-1)?.blocks.at(-1)?.filter, planCamera().defaults)
 		const duplicate = draft.targets.find((each) => angularDistanceHaversine(each.rightAscension, each.declination, intent.rightAscension, intent.declination) <= DUPLICATE_SEPARATION)
 		setDraft(insertTarget(draft, oriented))
 		showTab('targets')

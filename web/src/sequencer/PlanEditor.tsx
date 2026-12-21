@@ -27,7 +27,7 @@ import { Cell, Row, Table } from '../ui/Table'
 import { TextInput } from '../ui/TextInput'
 import { useNow } from '../useNow'
 import { CampaignLine, targetAim } from './CampaignLine'
-import { NightTimeline } from './NightTimeline'
+import { laneOfNight, NightTimeline } from './NightTimeline'
 import { NumberField } from './NumberField'
 import {
 	leftOpen,
@@ -344,8 +344,7 @@ export function PlanEditor({ tab, plan, detail, saving = false, onChange, window
 								windows={windows}
 								lanes={plan.targets.map((each) => {
 									const night = windows.targets.find((entry) => entry.targetId === each.id)
-									const window = night?.window
-									return { id: each.id, name: each.name, window, scheduled: night?.scheduled, unreached: night !== undefined && window !== undefined && night.needed > 0 && !night.scheduled, pending: windowsPending, state: each.enabled ? 'planned' : 'off' }
+									return { id: each.id, name: each.name, ...laneOfNight(night), pending: windowsPending, state: each.enabled ? 'planned' : 'off' }
 								})}
 								zone={zone}
 								now={now}
@@ -575,7 +574,7 @@ function TargetList({ plan, selected, onSelect, onChange, windows, windowsPendin
 								) : windowsPending || (windows && !night) ? (
 									`${windowsFailed ? 'Its window could not be computed' : 'Computing its window'} · ${formatNightDuration(exposure)} of exposure`
 								) : windows ? (
-									<span className={TONE_TEXT.warning}>No window tonight</span>
+									<span className={TONE_TEXT.warning}>{laneOfNight(night).moonAllNight ? 'Moon too close all night' : 'No window tonight'}</span>
 								) : (
 									`${formatNightDuration(exposure)} of exposure`
 								)}
@@ -765,6 +764,15 @@ function TargetDetail({ target, onChange, plan, onPlanChange, filters, highlight
 					min={-30}
 					max={0}
 					onChange={(value) => onChange({ window: { ...window, maximumSunAltitude: value === undefined ? undefined : value * DEG2RAD } })}
+				/>
+				<NumberField
+					label="Moon at least"
+					suffix="° away"
+					fallback={40}
+					value={window.minimumMoonSeparation === undefined ? undefined : window.minimumMoonSeparation * RAD2DEG}
+					min={1}
+					max={180}
+					onChange={(value) => onChange({ window: { ...window, minimumMoonSeparation: value === undefined ? undefined : value * DEG2RAD } })}
 				/>
 				<LocalTimeInput label="Not before" value={window.notBefore} onChange={(notBefore) => onChange({ window: { ...window, notBefore } })} />
 				<LocalTimeInput label="Not after" value={window.notAfter} onChange={(notAfter) => onChange({ window: { ...window, notAfter } })} />

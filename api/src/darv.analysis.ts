@@ -1,13 +1,18 @@
+import type { Angle } from 'nebulosa/src/math/units/angle'
+import type { DarvExposureMode } from 'nebulosa/src/observation/alignment/darv'
 import type { DarvAnalysisFailureReason, DarvAnalysisInput, DarvImageAnalysisResult, DarvTrailMeasurement } from 'nebulosa/src/observation/alignment/darv.analysis'
 import type { DarvRunTiming } from 'nebulosa/src/observation/alignment/darv.runner'
+import { estimateDarvPolarErrorComponent } from 'nebulosa/src/observation/alignment/darv.solve'
 import type { PolarAlignmentDirection } from 'nebulosa/src/observation/alignment/polaralignment'
 import type { ImageStore } from './images'
 import { runPooledWorkerJob, WorkerPool } from './workerjob'
 
 // Analysis of DARV frames: the toolkit's analyzeDarvImage on a worker of its own (`darv.worker.ts`), fed the
 // grayscale copy of a document prepared by the image worker, with the timing the runner measured and no sky
-// transform, since DARV never solves its frames. The drift is therefore unsigned and in pixels per second, and
-// it is never converted into a polar error. Analyses run one at a time, in arrival order; a cancelled or timed
+// transform, since DARV never solves its frames. The drift is therefore unsigned and in pixels per second; with the
+// scale of the frame and where the mount pointed from where, darvErrorEstimate turns it into the size of the polar
+// error of the axis adjusted, through the toolkit's single-component inversion, its sign left to the shape of the trails.
+// Analyses run one at a time, in arrival order; a cancelled or timed
 // out analysis terminates its worker. No device is held, and nothing is kept: the DARV session owns the result.
 
 // Outcome of one measurement, as the operator reads it:
@@ -31,6 +36,24 @@ export interface DarvMeasurementResult {
 	readonly confidence: number
 	// Reasons for missing or rejected information, as the toolkit names them.
 	readonly diagnostics: readonly DarvAnalysisFailureReason[]
+	// Size of the polar error the drift implies for the axis adjusted; absent without the optics, the site, or the pointing
+	// of the mount, and unless measured.
+	readonly estimatedError?: DarvErrorEstimate
+}
+
+// Size of the polar error of one axis a DARV frame implies, the other one assumed negligible (the toolkit's
+// estimateDarvPolarErrorComponent): estimated, with the angle in radians and the geometry-only confidence in [0, 1]; or
+// not estimable where the drift barely depends on that axis.
+export type DarvErrorEstimate = { readonly status: 'estimated'; readonly axis: DarvExposureMode; readonly magnitude: Angle; readonly confidence: number } | { readonly status: 'geometryDegenerate'; readonly axis: DarvExposureMode }
+
+// Where a DARV frame was taken from, at the middle of its exposure.
+export interface DarvFrameGeometry {
+	// Geographic latitude of the mount's site, in radians.
+	readonly latitude: Angle
+	// West-positive hour angle the mount pointed at, in radians.
+	readonly hourAngle: Angle
+	// Scale of the frame as it was taken, binning included, in radians per pixel; > 0.
+	readonly scale: number
 }
 
 // One paired trail, in 0-based pixel coordinates of the frame, origin at the upper-left sample, +X right, +Y down.
@@ -172,6 +195,17 @@ export function darvAnalysis(result: DarvImageAnalysisResult): DarvAnalysis {
 		diagnostics: result.diagnostics,
 		trails,
 	}
+}
+
+// Returns the size of the polar error of the axis adjusted that an analysis implies, from where its frame was taken: the
+// aggregate drift of a measured one, converted to radians per second by the scale. Undefined unless measured: the drift of
+// a clipped or unresolved trail is cut short, so it bounds nothing.
+export function darvErrorEstimate(analysis: Pick<DarvAnalysis, 'status' | 'driftMagnitude'>, axis: DarvExposureMode, geometry: DarvFrameGeometry): DarvErrorEstimate | undefined {
+	const pixels = analysis.status === 'measured' ? analysis.driftMagnitude : undefined
+	if (pixels === undefined || !Number.isFinite(pixels)) return undefined
+	const component = estimateDarvPolarErrorComponent({ drift: pixels * geometry.scale, hourAngle: geometry.hourAngle, latitude: geometry.latitude }, axis)
+	if (component.status !== 'ok') return { status: 'geometryDegenerate', axis }
+	return { status: 'estimated', axis, magnitude: Math.abs(component.error), confidence: component.confidence }
 }
 
 // Copies a trail of the toolkit into the shape published to clients.

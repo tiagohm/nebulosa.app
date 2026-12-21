@@ -692,3 +692,57 @@ describe('routes', () => {
 		expect(merged.status).toBe(404)
 	})
 })
+
+describe('site sync on connect', () => {
+	// Saves an observing site straight into the database.
+	const insertSite = (database: AppDatabase, id: string) => database.db.query("INSERT INTO observing_sites (id, name, latitude, longitude, elevation, time_zone, sort_order, revision, created_at, updated_at) VALUES (?, ?, -20.25, -43.8, 1300, 'America/Sao_Paulo', 0, 1, 1, 1)").run(id, id)
+
+	test('is off for a new mount, is turned on and off by its own save under a new revision, and only for a mount', () => {
+		const { database, registry, events } = harness()
+		insertEquipment(database, 'mount', 'mount')
+		insertEquipment(database, 'camera', 'camera')
+		insertSite(database, 'itabirito')
+
+		expect(registry.equipment('mount')!.siteSync).toBeUndefined()
+		const saved = registry.saveSiteSync('mount', { siteId: 'itabirito', clock: true }, 1)
+		expect(saved).toMatchObject({ status: 'saved', value: { siteSync: { siteId: 'itabirito', clock: true }, revision: 2 } })
+		expect(events.at(-1)).toMatchObject({ type: 'equipment:updated', equipment: { id: 'mount', siteSync: { siteId: 'itabirito', clock: true } } })
+		expect(registry.saveSiteSync('mount', undefined, 1).status).toBe('conflict')
+		expect(registry.saveSiteSync('mount', { siteId: 'nowhere', clock: false }, 2).status).toBe('notFound')
+		expect(registry.saveSiteSync('camera', { siteId: 'itabirito', clock: false }, 1).status).toBe('notMount')
+
+		// It survives a read of the database, and a save of the editable fields never touches it.
+		const reread = harness(database).registry
+		expect(reread.siteSyncOf('mount')).toEqual({ siteId: 'itabirito', clock: true })
+		expect(reread.save('mount', { name: 'Renamed', archived: false, revision: 2 }).status).toBe('saved')
+		expect(reread.siteSyncOf('mount')).toEqual({ siteId: 'itabirito', clock: true })
+		expect(reread.saveSiteSync('mount', undefined, 3)).toMatchObject({ status: 'saved', value: { revision: 4 } })
+		expect(reread.equipment('mount')!.siteSync).toBeUndefined()
+	})
+
+	test('a deleted site turns it off and publishes the mounts that sent it', () => {
+		const { database, registry, events } = harness()
+		insertEquipment(database, 'mount', 'mount')
+		insertSite(database, 'itabirito')
+		registry.saveSiteSync('mount', { siteId: 'itabirito', clock: false }, 1)
+
+		database.db.query("DELETE FROM observing_sites WHERE id = 'itabirito'").run()
+		registry.siteRemoved('itabirito')
+		expect(registry.siteSyncOf('mount')).toBeUndefined()
+		expect(events.at(-1)).toMatchObject({ type: 'equipment:updated', equipment: { id: 'mount' } })
+		expect((events.at(-1) as Extract<EquipmentEvent, { type: 'equipment:updated' }>).equipment.siteSync).toBeUndefined()
+	})
+
+	test('a merge keeps the setting of the record kept and drops the other one', () => {
+		const { database, registry } = harness()
+		for (const id of ['a', 'b', 'c']) insertEquipment(database, id, 'mount')
+		insertSite(database, 'itabirito')
+		registry.saveSiteSync('b', { siteId: 'itabirito', clock: true }, 1)
+		registry.saveSiteSync('c', { siteId: 'itabirito', clock: true }, 1)
+
+		expect(registry.merge('b', 'a').status).toBe('saved')
+		expect(registry.siteSyncOf('a')).toBeUndefined()
+		expect(registry.merge('a', 'c').status).toBe('saved')
+		expect(registry.siteSyncOf('c')).toEqual({ siteId: 'itabirito', clock: true })
+	})
+})

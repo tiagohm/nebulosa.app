@@ -39,6 +39,7 @@ import { showCoordinateInSky, type SkyImageState, skyImageState } from '../../sk
 import { createRequestGuard } from '../../sky/selection'
 import { browserSkyIo, type SkyIo, type SkyState, searchMinorBodies, selectSkyObject, skyState } from '../../sky/sky'
 import type { StatusTone } from '../../ui/StatusBadge'
+import type { FramingFilter } from './framingfit'
 
 // Observing Planner of the tab: the saved night plans mirrored from the server, and the tab-lived state of the tool
 // (night, constraints, discovery, analysis, and preview), which always observes from the active site. Every number here comes from the server; nothing is
@@ -270,6 +271,8 @@ export interface ObservingPlannerState {
 	discoverSource: DiscoverSource
 	// Static catalog filter.
 	filter: CatalogFilter
+	// How the targets shown fit the field of view the profile plans with, applied by the tab to what the server listed.
+	framingFilter: FramingFilter
 	// Search of asteroids and comets.
 	minorBodySearch: MinorBodySearch
 	// Listing of the catalog.
@@ -317,6 +320,7 @@ export function createObservingPlannerState(): ObservingPlannerState {
 		section: 'discover',
 		discoverSource: 'catalog',
 		filter: structuredClone(DEFAULT_FILTER),
+		framingFilter: 'any',
 		minorBodySearch: { text: '', loading: false },
 		catalogLoading: false,
 		candidateSort: { key: 'score', reversed: false },

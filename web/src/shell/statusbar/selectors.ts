@@ -486,6 +486,11 @@ export function mountChip(state: (Pick<MountState, 'parking' | 'homing' | 'slewi
 	}
 }
 
+// Returns the reading of a mount with what it is sent each time it connects added to its title, when anything.
+function withSiteSync(chip: ChipValue, siteSync: string | undefined): ChipValue {
+	return siteSync ? { ...chip, title: `${chip.title} · ${siteSync}` } : chip
+}
+
 // Returns the reading of a focuser: "Moving" while it moves, else "Compensating" while Nebulosa compensates it for the
 // temperature, its position in steps, and its temperature.
 export function focuserChip(state: Pick<FocuserState, 'moving' | 'position' | 'temperature'> | undefined, fields: readonly StatusChipField[] = DEFAULT_STATUS_CHIPS.FOCUSER.fields, compensating: boolean = false): ChipValue {
@@ -622,6 +627,8 @@ export interface ChipSessions {
 	readonly domeFollowing?: boolean
 	// Whether Nebulosa compensates the focuser for the temperature.
 	readonly focuserCompensating?: boolean
+	// What the mount is sent each time it connects (siteSyncText); absent while it is sent nothing.
+	readonly mountSiteSync?: string
 }
 
 // Returns the reading of the device of a role, from the control state of the watched connection, or undefined while no
@@ -636,7 +643,7 @@ export function roleChip(role: ChipRole, device: Pick<DeviceSummary, 'id' | 'con
 		case 'GUIDE_CAMERA':
 			return cameraChip(watchedDeviceState(control, 'camera', device), undefined, fields)
 		case 'MOUNT':
-			return mountChip(watchedDeviceState(control, 'mount', device), fields)
+			return withSiteSync(mountChip(watchedDeviceState(control, 'mount', device), fields), sessions.mountSiteSync)
 		case 'FOCUSER':
 			return focuserChip(watchedDeviceState(control, 'focuser', device), fields, sessions.focuserCompensating)
 		case 'FILTER_WHEEL':

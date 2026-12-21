@@ -95,6 +95,7 @@ export function ToolSettings({ plan, onChange, filters, camera, ditherRef, profi
 		autoFocus.afterFrames !== undefined && `every ${autoFocus.afterFrames} frames`,
 		autoFocus.afterMinutes !== undefined && `every ${autoFocus.afterMinutes} min`,
 		autoFocus.afterTemperatureDelta !== undefined && `at a drift of ${autoFocus.afterTemperatureDelta} °C`,
+		autoFocus.afterHfdIncrease !== undefined && `when the HFD rises ${autoFocus.afterHfdIncrease.percent} %`,
 		autoFocus.firstUseOfEachFilter && 'on each new filter',
 	].filter((each) => typeof each === 'string')
 	const focusSummary = focusTriggers.length > 0 ? focusTriggers.join(', ').replace(/^./, (letter) => letter.toUpperCase()) : 'No trigger'
@@ -102,7 +103,14 @@ export function ToolSettings({ plan, onChange, filters, camera, ditherRef, profi
 	const centeringSummary = `${centering.capture.exposureTime} s exposures, within ${Math.round(centering.tolerance * RAD2DEG * 3600)}″`
 	const captureSummary = `${capture.format}${capture.measure ? ', measured' : ''}`
 	// Whether anything in the plan runs Auto Focus: a trigger, a flip that refocuses, or an arrival step.
-	const focuses = autoFocus.afterFrames !== undefined || autoFocus.afterMinutes !== undefined || autoFocus.afterTemperatureDelta !== undefined || autoFocus.firstUseOfEachFilter || (triggers.meridianFlip && (autoFocus.afterFlip || flip.autofocusAfterFlip)) || plan.targets.some((each) => each.onArrival.autoFocus)
+	const focuses =
+		autoFocus.afterFrames !== undefined ||
+		autoFocus.afterMinutes !== undefined ||
+		autoFocus.afterTemperatureDelta !== undefined ||
+		autoFocus.afterHfdIncrease !== undefined ||
+		autoFocus.firstUseOfEachFilter ||
+		(triggers.meridianFlip && (autoFocus.afterFlip || flip.autofocusAfterFlip)) ||
+		plan.targets.some((each) => each.onArrival.autoFocus)
 
 	return (
 		<>
@@ -126,6 +134,7 @@ export function ToolSettings({ plan, onChange, filters, camera, ditherRef, profi
 					<NumberField label="Auto Focus after" suffix="min" fallback={60} value={autoFocus.afterMinutes} min={1} max={600} onChange={(afterMinutes) => onChange({ ...plan, triggers: { ...triggers, autoFocus: { ...autoFocus, afterMinutes } } })} />
 					<NumberField label="Auto Focus at a drift of" suffix="°C" fallback={1} value={autoFocus.afterTemperatureDelta} min={0.1} max={20} step={0.1} onChange={(afterTemperatureDelta) => onChange({ ...plan, triggers: { ...triggers, autoFocus: { ...autoFocus, afterTemperatureDelta } } })} />
 				</div>
+				<HfdRiseCriterion value={autoFocus.afterHfdIncrease} onChange={(afterHfdIncrease) => onChange({ ...plan, triggers: { ...triggers, autoFocus: { ...autoFocus, afterHfdIncrease } } })} />
 				<Checkbox label="Auto Focus on first use of each filter" title="Used only when the setup has no focus offsets" checked={autoFocus.firstUseOfEachFilter} onChange={(firstUseOfEachFilter) => onChange({ ...plan, triggers: { ...triggers, autoFocus: { ...autoFocus, firstUseOfEachFilter } } })} />
 				<SectionHeading className="pt-2">Sweep</SectionHeading>
 				<div className={WIDE_GRID}>
@@ -407,13 +416,39 @@ function WatchdogFields({ watchdog = {}, onChange }: WatchdogFieldsProps) {
 	)
 }
 
-// A criterion of the watchdog: its checkbox and, beside it, its thresholds.
+// A criterion with thresholds, such as one of the watchdog: its checkbox and, beside it, its thresholds.
 function WatchdogCriterion({ label, on, onToggle, children }: { readonly label: string; readonly on: boolean; readonly onToggle: (on: boolean) => void; readonly children: ReactNode }) {
 	return (
 		<div className="flex flex-col gap-1">
 			<Checkbox label={label} checked={on} onChange={onToggle} />
 			<div className={WIDE_GRID}>{children}</div>
 		</div>
+	)
+}
+
+// Rise the HFD criterion of Auto Focus takes when it is turned on for the first time: 15 % over medians of 5 frames, above
+// the frame-to-frame scatter of the seeing; the editor offers it, and the plan stores it only once turned on.
+const DEFAULT_HFD_RISE = { percent: 15, frames: 5 } as const
+
+// HFD criterion of Auto Focus of a plan.
+type HfdRise = NonNullable<SequencerPlan['triggers']['autoFocus']['afterHfdIncrease']>
+
+// Auto Focus on a rise of the HFD: its checkbox and, beside it, the rise in percent and the frames each median takes, which
+// keep their last values while it is off.
+function HfdRiseCriterion({ value, onChange }: { readonly value?: HfdRise; readonly onChange: (value: HfdRise | undefined) => void }) {
+	const [last, setLast] = useState<HfdRise>(value ?? DEFAULT_HFD_RISE)
+	const shown = value ?? last
+
+	// Keeps the last value set, here or elsewhere, such as by an import.
+	useEffect(() => {
+		if (value) setLast(value)
+	}, [value])
+
+	return (
+		<WatchdogCriterion label="Auto Focus when the HFD rises" on={value !== undefined} onToggle={(on) => onChange(on ? last : undefined)}>
+			<NumberInput label="By" suffix="%" value={shown.percent} min={1} max={200} disabled={value === undefined} onChange={(percent) => onChange({ ...shown, percent })} />
+			<NumberInput label="Over" suffix="frames" value={shown.frames} min={1} max={50} disabled={value === undefined} onChange={(frames) => onChange({ ...shown, frames })} />
+		</WatchdogCriterion>
 	)
 }
 

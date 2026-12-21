@@ -17,4 +17,7 @@ test('each event of the forecast is one line with the frames before it and its e
 test('an Auto Focus after a change of the temperature is a condition, without an instant', () => {
 	expect(forecastLine({ kind: 'autoFocus', trigger: 'temperature', delta: 1, change: 0.4 }, 'UTC')).toEqual({ label: 'Auto Focus', detail: 'when the temperature changes 1.0 °C (now 0.4 °C)' })
 	expect(forecastLine({ kind: 'autoFocus', trigger: 'temperature', delta: 1 }, 'UTC').detail).toBe('when the temperature changes 1.0 °C')
+	expect(forecastLine({ kind: 'autoFocus', trigger: 'hfd', percent: 15, over: 5 }, 'UTC')).toEqual({ label: 'Auto Focus', detail: 'when the HFD rises 15 %, measuring its first 5 frames' })
+	expect(forecastLine({ kind: 'autoFocus', trigger: 'hfd', percent: 15, over: 5, baseline: 2.4 }, 'UTC').detail).toBe('when the HFD rises 15 % above 2.40 px')
+	expect(forecastLine({ kind: 'autoFocus', trigger: 'hfd', percent: 15, over: 5, baseline: 2.4, current: 2.61 }, 'UTC').detail).toBe('when the HFD rises 15 % above 2.40 px (now 2.61 px)')
 })

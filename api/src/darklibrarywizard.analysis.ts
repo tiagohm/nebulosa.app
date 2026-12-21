@@ -3,7 +3,7 @@ import type { FlatPlane } from 'nebulosa/src/imaging/analysis/flat/types'
 import type { DigitalImage } from 'nebulosa/src/imaging/model/types'
 import type { FitsHeader } from 'nebulosa/src/io/formats/fits/fits'
 import { textKeyword, uncompressedHeightKeyword, uncompressedWidthKeyword } from 'nebulosa/src/io/formats/fits/util'
-import { medianOf } from 'nebulosa/src/math/numerical/statistics'
+import { medianBySelectionOf } from 'nebulosa/src/math/numerical/statistics'
 import { readDigitalFits } from './imagedecode'
 import { imageAcquisition } from './images'
 import { runPooledWorkerJob, WorkerPool } from './workerjob'
@@ -253,19 +253,19 @@ function lightSuspicions(planes: readonly DarkPlaneMeasurement[], expected: Dark
 		if (frames.length < BASELINE_MINIMUM_FRAMES) continue
 
 		const peers = frames.flatMap((frame) => frame.find((entry) => entry.plane === plane) ?? [])
-		const dispersions = Float64Array.from(peers.flatMap((peer) => peer.mad ?? [])).sort()
-		const floor = Math.max(BASELINE_MINIMUM_SIGMA, dispersions.length > 0 ? medianOf(dispersions) * BASELINE_DISPERSION_FLOOR : 0)
-		const levels = Float64Array.from(peers.flatMap((peer) => peer.median ?? [])).sort()
+		const dispersions = Float64Array.from(peers.flatMap((peer) => peer.mad ?? []))
+		const floor = Math.max(BASELINE_MINIMUM_SIGMA, dispersions.length > 0 ? medianBySelectionOf(dispersions) * BASELINE_DISPERSION_FLOOR : 0)
+		const levels = Float64Array.from(peers.flatMap((peer) => peer.median ?? []))
 
 		if (levels.length >= BASELINE_MINIMUM_FRAMES) {
-			const center = medianOf(levels)
-			const deviations = levels.map((level) => Math.abs(level - center)).sort()
-			const sigma = Math.max(floor, 1.4826 * medianOf(deviations))
+			const center = medianBySelectionOf(levels)
+			const deviations = levels.map((level) => Math.abs(level - center))
+			const sigma = Math.max(floor, 1.4826 * medianBySelectionOf(deviations))
 			if (median - center > BASELINE_SIGMAS * sigma) suspicions.add('levelExcursion')
 		}
 
-		const spreads = Float64Array.from(peers.flatMap((peer) => peer.tileSpread ?? [])).sort()
-		if (tileSpread !== undefined && spreads.length >= BASELINE_MINIMUM_FRAMES && tileSpread > STRUCTURE_FACTOR * medianOf(spreads) + BASELINE_SIGMAS * floor) suspicions.add('structureChange')
+		const spreads = Float64Array.from(peers.flatMap((peer) => peer.tileSpread ?? []))
+		if (tileSpread !== undefined && spreads.length >= BASELINE_MINIMUM_FRAMES && tileSpread > STRUCTURE_FACTOR * medianBySelectionOf(spreads) + BASELINE_SIGMAS * floor) suspicions.add('structureChange')
 	}
 
 	return Array.from(suspicions)

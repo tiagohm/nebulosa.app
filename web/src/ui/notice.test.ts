@@ -8,7 +8,7 @@ const WEB = join(import.meta.dir, '..', '..')
 const NOTICE_MAX_LENGTH = 160
 
 // Files the limit holds in so far; the list widens as the text of the other screens is cut.
-const GUARDED = ['src/tools/safety/**/*.tsx', 'src/equipment/*Relation*.tsx', 'src/tools/astroweather/**/*.tsx', 'src/tonight/**/*.tsx']
+const GUARDED = ['src/tools/safety/**/*.tsx', 'src/equipment/*Relation*.tsx', 'src/tools/astroweather/**/*.tsx', 'src/tonight/**/*.tsx', 'src/tools/observingplanner/**/*.tsx', 'src/tools/minorbodyfinder/**/*.tsx']
 
 test('no static notice of the guarded files is longer than the limit', async () => {
 	const found: string[] = []

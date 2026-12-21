@@ -20,6 +20,10 @@ import {
 	recipeText,
 	registrationText,
 	samplesText,
+	rejectionLabel,
+	relativeFields,
+	relativeFieldsOf,
+	relativePreset,
 	selectionFields,
 	selectionOf,
 	stepStates,
@@ -41,6 +45,29 @@ describe('planning', () => {
 		const selection = selectionOf({ minStars: 20, minMedianSNR: 0, maxMedianHFD: 0, maxMedianEccentricity: 0, maxBackground: 0.05 })
 		expect(selection).toEqual({ minStars: 20, maxBackground: 0.05 })
 		expect(selectionFields(selection)).toEqual({ minStars: 20, minMedianSNR: 0, maxMedianHFD: 0, maxMedianEccentricity: 0, maxBackground: 0.05 })
+	})
+
+	test('relative thresholds go with the selection when any is set, and their preset is read back', () => {
+		const none = { maxHfdRatio: 0, minStarsRatio: 0, maxEccentricityRatio: 0, maxBackgroundRatio: 0 }
+		const fields = { minStars: 0, minMedianSNR: 0, maxMedianHFD: 3, maxMedianEccentricity: 0, maxBackground: 0 }
+		expect(selectionOf(fields, none)).toEqual({ maxMedianHFD: 3 })
+		const typical = relativeFieldsOf('typical', none)
+		expect(typical).toEqual({ maxHfdRatio: 1.3, minStarsRatio: 0.5, maxEccentricityRatio: 0, maxBackgroundRatio: 0 })
+		const selection = selectionOf(fields, typical)
+		expect(selection).toEqual({ maxMedianHFD: 3, relative: { maxHfdRatio: 1.3, minStarsRatio: 0.5 } })
+		expect(relativePreset(relativeFields(selection))).toBe('typical')
+		expect(relativePreset({ ...typical, maxBackgroundRatio: 2 })).toBe('custom')
+		expect(relativePreset(none)).toBe('off')
+		expect(relativeFieldsOf('off', typical)).toEqual(none)
+		expect(relativeFieldsOf('custom', { ...typical, maxHfdRatio: 1.5 }).maxHfdRatio).toBe(1.5)
+	})
+
+	test('a relative rejection is named with its ratio, and an absolute one by its label', () => {
+		const selection = { relative: { maxHfdRatio: 1.3, minStarsRatio: 0.5 } }
+		expect(rejectionLabel('hfd-above-group', selection)).toBe('HFD over 1.3 × the group median')
+		expect(rejectionLabel('stars-below-group', selection)).toBe('Stars under 0.5 × the group median')
+		expect(rejectionLabel('background-above-group', selection)).toBe('Background over the group median')
+		expect(rejectionLabel('median-snr-too-low', selection)).toBe('SNR too low')
 	})
 
 	test('measurements, registrations, masters, and cohorts read in words', () => {

@@ -1,3 +1,4 @@
+import { medianBySelectionOf } from 'nebulosa/src/math/numerical/statistics'
 import type { GuidingTelemetrySample } from './guiding'
 
 // Pure evaluators of the guiding watchdog: how the telemetry of a guide run stands against thresholds of no data, a
@@ -85,7 +86,7 @@ export const RMS_MINIMUM_STEPS = 10
 // it once known, so the reference stays the start of the run however long the run lasts.
 export function guideStarMassReference(samples: readonly GuidingTelemetrySample[], since: number): number | undefined {
 	const measured = samples.filter((sample) => sample.timestamp >= since && sample.phase === 'guiding' && !sample.lost)
-	return measured.length < MASS_REFERENCE_FRAMES ? undefined : median(measured.slice(0, MASS_REFERENCE_FRAMES).map((sample) => sample.mass))
+	return measured.length < MASS_REFERENCE_FRAMES ? undefined : medianBySelectionOf(measured.slice(0, MASS_REFERENCE_FRAMES).map((sample) => sample.mass))
 }
 
 // Evaluates the telemetry of a session against thresholds. samples are in time order; only those of the run count, and
@@ -116,8 +117,8 @@ export function evaluateGuidingWatchdog(samples: readonly GuidingTelemetrySample
 		if (context.massReference === undefined && measured.length < MASS_REFERENCE_FRAMES) criteria.starMass = { status: 'unknown', reason: 'fewFrames' }
 		else if (measured.length < MASS_CURRENT_FRAMES) criteria.starMass = { status: 'unknown', reason: 'fewFrames' }
 		else {
-			const reference = context.massReference ?? median(measured.slice(0, MASS_REFERENCE_FRAMES).map((sample) => sample.mass))
-			const current = median(measured.slice(-MASS_CURRENT_FRAMES).map((sample) => sample.mass))
+			const reference = context.massReference ?? medianBySelectionOf(measured.slice(0, MASS_REFERENCE_FRAMES).map((sample) => sample.mass))
+			const current = medianBySelectionOf(measured.slice(-MASS_CURRENT_FRAMES).map((sample) => sample.mass))
 			if (!(reference > 0)) criteria.starMass = { status: 'unknown', reason: 'fewFrames' }
 			else {
 				const value = (current / reference) * 100
@@ -167,11 +168,4 @@ function rmsState(measured: readonly GuidingTelemetrySample[], { pixelScale }: G
 	const squares = latest.reduce((sum, sample) => sum + sample.raDistance * sample.raDistance + sample.decDistance * sample.decDistance, 0)
 	const value = Math.sqrt(squares / latest.length) * pixelScale
 	return value > arcseconds ? tripped('rms', value, latest.at(-1)!.timestamp) : { status: 'ok', value }
-}
-
-// Returns the median of values, which must not be empty.
-function median(values: readonly number[]): number {
-	const sorted = values.toSorted((a, b) => a - b)
-	const middle = sorted.length >> 1
-	return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
 }

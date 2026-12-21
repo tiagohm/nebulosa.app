@@ -9,7 +9,7 @@ import { type ResourceRequest, resourceKey } from 'nebulosa/src/devices/orchestr
 import type { FlatExposureObservation } from 'nebulosa/src/imaging/analysis/flat/types'
 import type { SensorCharacterization } from 'nebulosa/src/imaging/analysis/sensor/characterization'
 import { numericKeyword } from 'nebulosa/src/io/formats/fits/util'
-import { medianOf } from 'nebulosa/src/math/numerical/statistics'
+import { medianBySelectionOf } from 'nebulosa/src/math/numerical/statistics'
 import type { CameraCapturer } from 'nebulosa/src/observation/capture/capture'
 import { type CameraCaptureStart, type CameraCaptureTime, DEFAULT_CAMERA_CAPTURE_START, SYSTEM_CAMERA_CAPTURE_CLOCK } from 'nebulosa/src/observation/capture/types'
 import type { CameraCooling } from './cameracooling'
@@ -672,7 +672,7 @@ export class SensorCharacterizationSessions {
 				const measured = await this.#measure(session, context, taken.value)
 				if (!measured.ok) return measured
 				levels.push(measured.value.level)
-				if (index === MEASURED_BIAS_FRAMES - 1) this.#update(session, { bias: medianOf(levels.toSorted((a, b) => a - b)), fullScale: measured.value.fullScale })
+				if (index === MEASURED_BIAS_FRAMES - 1) this.#update(session, { bias: medianBySelectionOf(levels.slice()), fullScale: measured.value.fullScale })
 			}
 		}
 

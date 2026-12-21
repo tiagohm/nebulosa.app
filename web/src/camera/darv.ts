@@ -1,5 +1,6 @@
-import type { CameraCapabilities, DarvCaptureSettings, DarvFinishRequest, DarvMeasurement, DarvMeasurementRequest, DarvMeasurementState, DarvMeasurementStatus, DarvRequest, DarvSession, DarvSessionSummary, MountState, ServerEvent } from 'api'
+import type { CameraCapabilities, DarvCaptureSettings, DarvErrorEstimate, DarvFinishRequest, DarvMeasurement, DarvMeasurementRequest, DarvMeasurementState, DarvMeasurementStatus, DarvRequest, DarvSession, DarvSessionSummary, MountState, ServerEvent } from 'api'
 import { nanoid } from 'nanoid'
+import { RAD2DEG } from 'nebulosa/src/core/constants'
 import type { DarvAnalysisFailureReason } from 'nebulosa/src/observation/alignment/darv.analysis'
 import { proxy } from 'valtio'
 import type { RoleAvailability } from '../equipment/availability'
@@ -137,9 +138,27 @@ export function darvSlewRate(settings: Pick<DarvSettings, 'slewRate'>, state: Pi
 // Builds the measurement request of the DARV form of a camera with a slew rate. The frame takes the camera settings of
 // the camera, fitted to its capabilities as a capture is, but never its exposure time, which the server derives from
 // the leg duration.
-export function darvMeasurementRequest(settings: Readonly<DarvSettings>, exposure: Readonly<CameraExposureSettings>, slewRate: string, capabilities?: CameraCapabilities): Omit<DarvMeasurementRequest, 'token'> {
+export function darvMeasurementRequest(settings: Readonly<DarvSettings>, exposure: Readonly<CameraExposureSettings>, slewRate: string, capabilities?: CameraCapabilities, focalLength?: number): Omit<DarvMeasurementRequest, 'token'> {
 	const { exposureTime: _, ...capture } = fitExposure(exposure, capabilities)
-	return { capture: capture satisfies DarvCaptureSettings, axis: settings.axis, direction: settings.direction, slewRate, legDuration: settings.legDuration }
+	return { capture: capture satisfies DarvCaptureSettings, axis: settings.axis, direction: settings.direction, slewRate, legDuration: settings.legDuration, ...(focalLength !== undefined && { focalLength }) }
+}
+
+// Where to point for the polar error of each axis to be estimated, when the drift barely depends on it there.
+const DARV_GEOMETRY_HINTS: Readonly<Record<DarvErrorEstimate['axis'], string>> = { azimuth: 'Point nearer the meridian to estimate the azimuth error', altitude: 'Point nearer the horizon, east or west, to estimate the altitude error' }
+
+// Returns an angle in radians with two significant digits, in arcminutes from 1′ and in arcseconds below, such as "4.2′"
+// or "38″": the drift is noisy with the seeing and periodic error, so more digits would not mean anything.
+function formatPolarError(angle: number) {
+	const arcminutes = angle * RAD2DEG * 60
+	return arcminutes >= 1 ? `${Number(arcminutes.toPrecision(2))}′` : `${Number((arcminutes * 60).toPrecision(2))}″`
+}
+
+// Returns the polar error a measurement implies in words, such as "≈ 4.2′ in azimuth", where to point when it cannot be
+// estimated, or undefined without an estimate.
+export function darvErrorText(estimate: DarvErrorEstimate | undefined) {
+	if (!estimate) return undefined
+	if (estimate.status === 'geometryDegenerate') return DARV_GEOMETRY_HINTS[estimate.axis]
+	return `≈ ${formatPolarError(estimate.magnitude)} in ${estimate.axis}`
 }
 
 // Returns the separation drift of a measurement in pixels per second: three decimals, or exponential notation below

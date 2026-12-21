@@ -303,7 +303,7 @@ describe('kernels', () => {
 
 	test('Generate Kernel hands the body to the library form and generates nothing', () => {
 		const pending: { pending?: Parameters<typeof generateKernelFor>[0] } = {}
-		const route = proxy<RouteState>({ route: { workspace: 'tools', tool: 'minor-bodies' }, lastPlaces: {} })
+		const route = proxy<RouteState>({ route: { workspace: 'planner', tool: 'observing-planner' }, lastPlaces: {} })
 		const paths: unknown[] = []
 		generateKernelFor({ body: { spkId: '20000004', designation: '4', name: '4 Vesta' }, months: 1, source: 'horizons' }, pending, route, { pushState: (_: unknown, __: string, path?: string | URL | null) => void paths.push(path) })
 		expect(pending.pending).toEqual({ body: { spkId: '20000004', designation: '4', name: '4 Vesta' }, months: 1, source: 'horizons' })
@@ -317,7 +317,7 @@ describe('sky', () => {
 		const handoff = () => {
 			const sky = proxy<SkyState>({ following: false, panel: 'display' })
 			const clock = proxy<SkyClock>({ mode: 'now', anchor: 0, startedAt: 0, rate: 1 })
-			const route = proxy<RouteState>({ route: { workspace: 'tools', tool: 'minor-bodies' }, lastPlaces: {} })
+			const route = proxy<RouteState>({ route: { workspace: 'planner', tool: 'observing-planner' }, lastPlaces: {} })
 			return { sky, clock, route, io: { fetch: () => Promise.resolve(Response.json({ position: {} })), time: () => clock.anchor }, history: { pushState: () => undefined } }
 		}
 		const body = { spkId: '20000004', designation: '4', name: '4 Vesta' }

@@ -14,6 +14,10 @@ import type {
 	StackingProductSummary,
 	StackingProjectSummary,
 	StackingRecipe,
+	StackingRejectionReason,
+	StackingRelativeRejection,
+	StackingRelativeSelection,
+	StackingSelection,
 	StackingRegistration,
 	StackingRole,
 	StackingSettings,
@@ -222,8 +226,8 @@ export function blocksAnalysis(finding: StackingFinding) {
 	return finding.severity === 'blocker' && ((finding.code === 'noLights' && finding.groupKey === undefined) || finding.code === 'masterUnavailable')
 }
 
-// Label of each quality threshold a frame can fail.
-export const REJECTION_LABELS: Readonly<Record<NonNullable<StackingFrameSummary['rejected']>[number], string>> = {
+// Label of each absolute quality threshold a frame can fail.
+export const REJECTION_LABELS: Readonly<Record<Exclude<StackingRejectionReason, StackingRelativeRejection>, string>> = {
 	'too-few-stars': 'Too few stars',
 	'median-snr-too-low': 'SNR too low',
 	'median-hfd-too-high': 'HFD too high',
@@ -237,6 +241,23 @@ export const REJECTION_LABELS: Readonly<Record<NonNullable<StackingFrameSummary[
 	'background-too-high': 'Background too high',
 	'noise-too-high': 'Noise too high',
 	'normalized-score-too-low': 'Score too low',
+}
+
+// Relative threshold each relative rejection reason fails, with its words before and after the ratio.
+const RELATIVE_REJECTIONS = {
+	'hfd-above-group': { key: 'maxHfdRatio', words: 'HFD over' },
+	'eccentricity-above-group': { key: 'maxEccentricityRatio', words: 'Eccentricity over' },
+	'stars-below-group': { key: 'minStarsRatio', words: 'Stars under' },
+	'background-above-group': { key: 'maxBackgroundRatio', words: 'Background over' },
+} as const satisfies Readonly<Record<StackingRelativeRejection, { readonly key: keyof StackingRelativeSelection; readonly words: string }>>
+
+// Returns the label of a threshold a frame fails, a relative one with its ratio, such as "HFD over 1.3 × the group
+// median", from the selection of its project.
+export function rejectionLabel(reason: StackingRejectionReason, selection: StackingSelection) {
+	if (!(reason in RELATIVE_REJECTIONS)) return REJECTION_LABELS[reason as Exclude<StackingRejectionReason, StackingRelativeRejection>]
+	const { key, words } = RELATIVE_REJECTIONS[reason as StackingRelativeRejection]
+	const ratio = selection.relative?.[key]
+	return ratio === undefined ? `${words} the group median` : `${words} ${ratio} × the group median`
 }
 
 // Quality thresholds an operator edits, with their labels, units, the step of their field, and their largest value
@@ -253,11 +274,51 @@ export const THRESHOLDS = [
 // Threshold an operator edits.
 export type ThresholdKey = (typeof THRESHOLDS)[number]['key']
 
-// Returns the thresholds of a form: a field at 0 or below sets none.
-export function selectionOf(fields: Readonly<Record<ThresholdKey, number>>): StackingSettings['selection'] {
+// Thresholds relative to the median of the filter group an operator edits, with their labels and the step of their
+// field; each is a ratio, and 0 stands for none.
+export const RELATIVE_THRESHOLDS = [
+	{ key: 'maxHfdRatio', label: 'HFD at most', step: 0.05 },
+	{ key: 'minStarsRatio', label: 'Stars at least', step: 0.05 },
+	{ key: 'maxEccentricityRatio', label: 'Eccentricity at most', step: 0.05 },
+	{ key: 'maxBackgroundRatio', label: 'Background at most', step: 0.05 },
+] as const satisfies readonly { readonly key: keyof StackingRelativeSelection; readonly label: string; readonly step: number }[]
+
+// Relative threshold an operator edits.
+export type RelativeThresholdKey = (typeof RELATIVE_THRESHOLDS)[number]['key']
+
+// Relative thresholds of the Typical preset: soft stars (HFD over 1.3 × the median) and clouds or haze (fewer than half
+// the median stars). Eccentricity is left out: round stars give a median near 0, over which a ratio rejects the ordinary
+// scatter of good frames.
+export const TYPICAL_RELATIVE_SELECTION: Readonly<Required<Pick<StackingRelativeSelection, 'maxHfdRatio' | 'minStarsRatio'>>> = { maxHfdRatio: 1.3, minStarsRatio: 0.5 }
+
+// Preset of the relative thresholds: none, Typical (TYPICAL_RELATIVE_SELECTION), or the operator's own.
+export type RelativePreset = 'off' | 'typical' | 'custom'
+
+// Returns the preset relative thresholds are: off without any, typical when they are exactly the Typical ones.
+export function relativePreset(relative: Readonly<Record<RelativeThresholdKey, number>>): RelativePreset {
+	if (RELATIVE_THRESHOLDS.every(({ key }) => !(relative[key] > 0))) return 'off'
+	return RELATIVE_THRESHOLDS.every(({ key }) => (relative[key] > 0 ? relative[key] : undefined) === (TYPICAL_RELATIVE_SELECTION as StackingRelativeSelection)[key]) ? 'typical' : 'custom'
+}
+
+// Returns the relative fields of a preset: none, the Typical ones, or those given for custom.
+export function relativeFieldsOf(preset: RelativePreset, custom: Readonly<Record<RelativeThresholdKey, number>>): Record<RelativeThresholdKey, number> {
+	if (preset === 'custom') return { ...custom }
+	const source: StackingRelativeSelection = preset === 'typical' ? TYPICAL_RELATIVE_SELECTION : {}
+	return { maxHfdRatio: source.maxHfdRatio ?? 0, minStarsRatio: source.minStarsRatio ?? 0, maxEccentricityRatio: source.maxEccentricityRatio ?? 0, maxBackgroundRatio: source.maxBackgroundRatio ?? 0 }
+}
+
+// Returns the thresholds of a form: a field at 0 or below sets none, and relative ones without any set none.
+export function selectionOf(fields: Readonly<Record<ThresholdKey, number>>, relativeFields?: Readonly<Record<RelativeThresholdKey, number>>): StackingSelection {
 	const selection: Partial<Record<ThresholdKey, number>> = {}
 	for (const { key } of THRESHOLDS) if (fields[key] > 0) selection[key] = fields[key]
-	return selection
+	const relative: Partial<Record<RelativeThresholdKey, number>> = {}
+	for (const { key } of RELATIVE_THRESHOLDS) if (relativeFields && relativeFields[key] > 0) relative[key] = relativeFields[key]
+	return { ...selection, ...(Object.keys(relative).length > 0 && { relative }) }
+}
+
+// Returns the relative fields of thresholds, 0 for a ratio not set.
+export function relativeFields(selection: StackingSelection): Record<RelativeThresholdKey, number> {
+	return relativeFieldsOf('custom', { maxHfdRatio: selection.relative?.maxHfdRatio ?? 0, minStarsRatio: selection.relative?.minStarsRatio ?? 0, maxEccentricityRatio: selection.relative?.maxEccentricityRatio ?? 0, maxBackgroundRatio: selection.relative?.maxBackgroundRatio ?? 0 })
 }
 
 // Returns the form fields of thresholds, 0 for a threshold not set.

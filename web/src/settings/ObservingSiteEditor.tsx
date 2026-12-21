@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSnapshot } from 'valtio'
+import { mountsSendingSite, inventoryState } from '../equipment/inventory'
 import { formatFixed, formatGeographic } from '../format'
 import { activeSite, forgetSite, MAX_SITE_ELEVATION, MIN_SITE_ELEVATION, type ObservingSite, type ObservingSiteInput, parseGeographicAngle, removeSite, SITE_DECIMALS, saveSite, selectSite, siteState, validHorizonPoint } from '../location/site'
 import { BROWSER_TIME_ZONE, formatUtcOffset, TIME_ZONES, zoneSolarDifference } from '../location/zone'
@@ -129,10 +130,12 @@ function mapDecimals(width: number, zoom: number): number {
 	return Math.min(SITE_DECIMALS, Math.max(0, Math.ceil(-Math.log10(perPixel))))
 }
 
-// Returns the confirmation of the deletion of a site observed from by a number of profiles.
-function deleteMessage(users: number) {
+// Returns the confirmation of the deletion of a site observed from by a number of profiles, and sent on connect to the
+// mounts named, which stop being sent a site.
+function deleteMessage(users: number, mounts: readonly string[]) {
 	const who = users === 0 ? 'No profile observes from it.' : users === 1 ? 'The one profile that observes from it will have no observing site.' : `The ${users} profiles that observe from it will have no observing site.`
-	return `${who} This cannot be undone.`
+	const sent = mounts.length === 0 ? '' : ` ${mounts.join(', ')} will no longer be sent a site on connect.`
+	return `${who}${sent} This cannot be undone.`
 }
 
 // Editor of an observing site.
@@ -171,6 +174,8 @@ export function ObservingSiteEditor({ site, onDirtyChange, onSaved, onClosed }: 
 	const located = latitude !== undefined && longitude !== undefined
 	const active = site !== undefined && activeSite(activeProfile(profiles), sites)?.id === site.id
 	const users = site ? profiles.profiles.filter((profile) => profile.activeSiteId === site.id).length : 0
+	const { equipment } = useSnapshot(inventoryState)
+	const mounts = site ? mountsSendingSite(equipment, site.id) : []
 	// Current hour, Unix milliseconds rounded down: the instant the UTC offsets of the zones are named at, kept for the hour
 	// so the zone texts the search reads are not rebuilt on every render.
 	const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000
@@ -323,7 +328,7 @@ export function ObservingSiteEditor({ site, onDirtyChange, onSaved, onClosed }: 
 						<PanelSection title="Delete">
 							<Notice>Profiles that observe from this site will observe from none; running operations keep the place they started with.</Notice>
 							<Actions>
-								<ConfirmButton destructive title={`Delete ${site.name}?`} message={deleteMessage(users)} confirmLabel="Delete" onConfirm={remove}>
+								<ConfirmButton destructive title={`Delete ${site.name}?`} message={deleteMessage(users, mounts)} confirmLabel="Delete" onConfirm={remove}>
 									Delete
 								</ConfirmButton>
 							</Actions>

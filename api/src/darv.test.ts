@@ -2,6 +2,7 @@ import { afterAll, afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { mkdtempSync, readdirSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { ASEC2RAD, SIDEREAL_DRIFT_RATE } from 'nebulosa/src/core/constants'
 import { MountCommander } from 'nebulosa/src/devices/commanders/mount'
 import type { Client } from 'nebulosa/src/devices/indi/device'
 import { isDeviceQuiescent } from 'nebulosa/src/devices/orchestration/device.lifecycle'
@@ -10,13 +11,14 @@ import { resourceKey } from 'nebulosa/src/devices/orchestration/resource'
 import type { Image } from 'nebulosa/src/imaging/model/types'
 import { deg, hour } from 'nebulosa/src/math/units/angle'
 import { meter } from 'nebulosa/src/math/units/distance'
+import { darvGeometryFactors } from 'nebulosa/src/observation/alignment/darv'
 import type { DarvImageAnalysisResult, DarvTrailMeasurement } from 'nebulosa/src/observation/alignment/darv.analysis'
 import type { DarvRunTiming } from 'nebulosa/src/observation/alignment/darv.runner'
 import { CaptureFrameRegistry } from './captureframes'
 import { CameraCaptures, type CaptureStartRequest } from './captures'
 import { ConnectionManager } from './connection'
-import { type DarvEvent, type DarvMeasurementRequest, type DarvRequest, type DarvSession, DarvSessions } from './darv'
-import { type DarvAnalysis, darvAnalysis, DarvAnalyzer } from './darv.analysis'
+import { type DarvEvent, darvFrameGeometry, type DarvMeasurementRequest, type DarvRequest, type DarvSession, DarvSessions } from './darv'
+import { type DarvAnalysis, darvAnalysis, DarvAnalyzer, darvErrorEstimate } from './darv.analysis'
 import { AppDatabase } from './database'
 import { ImageStore } from './images'
 import { OperationRegistry } from './operations'
@@ -175,6 +177,16 @@ async function start(darv: DarvSessions, connectionId: string, cameraId: string,
 }
 
 describe('DARV sessions', () => {
+	test.skipIf(SKIP)('with the focal length, a measurement estimates the polar error of its axis from the site and pointing of the mount', async () => {
+		const { id, cameraId, darv, mountDevice, latest, ended } = await setup()
+		await start(darv, id, cameraId, request(mountDevice, { focalLength: 500, axis: 'altitude' }))
+		await waitUntil(ended, 60000)
+		const estimate = latest()!.result!.estimatedError
+		expect(estimate).toBeDefined()
+		expect(estimate!.axis).toBe('altitude')
+		if (estimate!.status === 'estimated') expect(estimate!.magnitude).toBeGreaterThan(0)
+	})
+
 	test.skipIf(SKIP)('measures, releases the devices before the analysis, restores the slew rate, repeats, and finishes', async () => {
 		const { id, cameraId, darv, mountDevice, mount, frames, analysis, summary, latest, ended, states, session, released, auxiliaryDir } = await setup()
 		const { sessionId, generation } = await start(darv, id, cameraId, request(mountDevice))
@@ -183,6 +195,8 @@ describe('DARV sessions', () => {
 		await waitUntil(ended, 60000)
 		expect(states()).toEqual(['preparing', 'exposing', 'outbound', 'reversing', 'inbound', 'finishing', 'analyzing', 'ready'])
 		expect(latest()).toMatchObject({ generation: 1, state: 'ready', exposure: 11, previousSlewRate: 'SPEED_2', slewRateRestored: true, frameId: `${sessionId}:1`, result: { status: 'measured', driftMagnitude: 0.5 } })
+		// Without a focal length the drift is never turned into a polar error.
+		expect(latest()!.result!.estimatedError).toBeUndefined()
 		expect(summary()!.state).toBe('idle')
 		const { timing } = latest()!
 		expect(timing!.outbound).toBeGreaterThanOrEqual(1)
@@ -376,6 +390,40 @@ describe('DARV analysis', () => {
 		expect(darvAnalysis(none)).toEqual({ status: 'inconclusive', trailCount: 0, usableCount: 0, confidence: 0, diagnostics: ['missingAngularTransform', 'noStreaks'], trails: [] })
 	})
 
+	// A frame of 1″ per pixel, taken at 40° N, 2 h west of the meridian.
+	const GEOMETRY = { latitude: deg(40), hourAngle: hour(2), scale: ASEC2RAD }
+
+	test("a measured drift gives the size of the polar error of the axis adjusted, by the toolkit's inversion", () => {
+		const [azimuthFactor, altitudeFactor] = darvGeometryFactors(GEOMETRY.latitude, GEOMETRY.hourAngle)
+		const drift = 0.5 * ASEC2RAD
+		const azimuth = darvErrorEstimate(ANALYSIS, 'azimuth', GEOMETRY)
+		expect(azimuth).toMatchObject({ status: 'estimated', axis: 'azimuth' })
+		if (azimuth?.status !== 'estimated') throw new Error('not estimated')
+		expect(azimuth.magnitude / Math.abs(drift / (SIDEREAL_DRIFT_RATE * azimuthFactor))).toBeCloseTo(1, 2)
+		expect(azimuth.confidence).toBeCloseTo(Math.abs(azimuthFactor), 9)
+		const altitude = darvErrorEstimate(ANALYSIS, 'altitude', GEOMETRY)
+		if (altitude?.status !== 'estimated') throw new Error('not estimated')
+		expect(altitude.magnitude / Math.abs(drift / (SIDEREAL_DRIFT_RATE * altitudeFactor))).toBeCloseTo(1, 2)
+		// Twice the scale, twice the error.
+		const coarse = darvErrorEstimate(ANALYSIS, 'azimuth', { ...GEOMETRY, scale: 2 * ASEC2RAD })
+		if (coarse?.status !== 'estimated') throw new Error('not estimated')
+		expect(coarse.magnitude / azimuth.magnitude).toBeCloseTo(2, 9)
+	})
+
+	test('only a measured analysis gives an estimate: the drift of clipped trails bounds nothing', () => {
+		const limited: DarvAnalysis = { ...ANALYSIS, status: 'limited', trails: [{ ...ANALYSIS.trails[0], driftMagnitude: 0.2, clipped: true }] }
+		delete (limited as { driftMagnitude?: number }).driftMagnitude
+		expect(darvErrorEstimate(limited, 'azimuth', GEOMETRY)).toBeUndefined()
+		expect(darvErrorEstimate({ ...ANALYSIS, status: 'inconclusive' }, 'azimuth', GEOMETRY)).toBeUndefined()
+	})
+
+	test('where the drift barely depends on the axis adjusted, the error is not estimated', () => {
+		// The azimuth error moves no star north-south 6 h from the meridian.
+		const [factor] = darvGeometryFactors(deg(40), hour(6))
+		expect(Math.abs(factor)).toBeLessThan(0.01)
+		expect(darvErrorEstimate(ANALYSIS, 'azimuth', { ...GEOMETRY, hourAngle: hour(6) })).toEqual({ status: 'geometryDegenerate', axis: 'azimuth' })
+	})
+
 	test('the worker analyzes a frame and an aborted analysis rejects', async () => {
 		const width = 128
 		const image = (): Image => ({ raw: new Float32Array(width * width).fill(0.1), header: {}, metadata: { width, height: width, channels: 1, stride: width, pixelCount: width * width, strideInBytes: width * 4, pixelSizeInBytes: 4, bitpix: -32, bayer: undefined } })
@@ -391,5 +439,18 @@ describe('DARV analysis', () => {
 		const aborted = new AbortController()
 		aborted.abort(new Error('aborted'))
 		await expect(analyzer.analyze('frame', timing, 'WEST', aborted.signal)).rejects.toThrow('aborted')
+	})
+})
+
+describe('DARV frame geometry', () => {
+	const mount = { hasGeographicCoordinate: true, geographicCoordinate: { latitude: deg(40), longitude: deg(-74), elevation: meter(10) }, hasEquatorialCoordinate: true, equatorialCoordinate: { rightAscension: hour(5), declination: 0 } }
+	const request = { focalLength: 500, capture: { gain: 0, offset: 0, binX: 2, binY: 2, subframe: false, x: 0, y: 0, width: 0, height: 0, frameFormat: '' } }
+	// Radians per pixel of a pixel size, in micrometers, binned 2 at 500 mm.
+	const scaleOf = (pixelSize: number) => ((206.265 * pixelSize * 2) / 500) * (Math.PI / (180 * 3600))
+
+	test('takes the pixel size the camera reports, else the one declared for its equipment, else none', () => {
+		expect(darvFrameGeometry({ pixelSize: { x: 3.76, y: 3.76 } }, 5, mount, request)?.scale).toBeCloseTo(scaleOf(3.76), 9)
+		expect(darvFrameGeometry({ pixelSize: { x: 0, y: 0 } }, 4.63, mount, request)?.scale).toBeCloseTo(scaleOf(4.63), 9)
+		expect(darvFrameGeometry({ pixelSize: { x: 0, y: 0 } }, undefined, mount, request)).toBeUndefined()
 	})
 })

@@ -4,11 +4,12 @@ import type { ChannelMix, CompositionCounters, LuminanceMatch, LuminanceMatchMod
 import type { GlobalNormalizationMode } from 'nebulosa/src/imaging/processing/normalization'
 import type { ImageInterpolationMode, ImageRegistrationTransform } from 'nebulosa/src/imaging/processing/registration'
 import type { StackingCombinationMethod, StackingWeightingMode } from 'nebulosa/src/imaging/processing/stacker'
-import type { SubframeQualityMetrics, SubframeSelectionOptions } from 'nebulosa/src/imaging/processing/subframe.selector'
+import type { SubframeQualityMetrics } from 'nebulosa/src/imaging/processing/subframe.selector'
 import type { HeaderMetadata, MasterReference } from './calibrationlibrary.compatibility'
 import { fileNameOf, MAX_PAGE_SIZE, type Page, type SourceFormat, type SourceStatus } from './calibrationlibrary.store'
 import { type AppDatabase, DEFAULT_DATA_DIRECTORY } from './database'
 import { foldText } from './database/connection'
+import type { StackingSelection } from './imagestacking.selection'
 import type { StackingRole } from './imagestacking.sources'
 
 // Persistence of Image Stacking. Projects with the choices of an operator, the light frames chosen for them with what an
@@ -28,8 +29,9 @@ export interface StackingSettings {
 	readonly referenceGroup?: string
 	// Reference frame of each filter group, by group key; a group absent here takes the best frame.
 	readonly references: Readonly<Record<string, string>>
-	// Quality thresholds of the selection; a frame failing one is left out of integration, never deleted.
-	readonly selection: Pick<SubframeSelectionOptions, 'minStars' | 'minMedianSNR' | 'maxMedianHFD' | 'maxMedianEccentricity' | 'maxBackground'>
+	// Quality thresholds of the selection, absolute and relative to the filter group; a frame failing one is left out of
+	// integration, never deleted.
+	readonly selection: StackingSelection
 }
 
 // Settings of a new project: automatic references and no threshold.

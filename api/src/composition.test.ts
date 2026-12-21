@@ -559,6 +559,7 @@ test('a run of the Sequencer takes two targets through four filters in balanced 
 			flip: { admit: unused, decision: () => undefined, cancel: unused },
 			monitor: { monitor: () => undefined },
 			limits: { stoppedAt: () => undefined, pastMeridianSeconds: () => undefined },
+			frameMetrics: { samples: () => [] },
 		},
 		setup: (profileId) => ({ profileId, roles: { ...roles, MAIN_CAMERA: device(camera.id), MOUNT: device(mountId), FILTER_WHEEL: device(wheel.id) } as never }),
 		night: (site, time) => nights.night({ observer: site, timeZone: site.timeZone, time }),

@@ -15,7 +15,6 @@ import { JupiterPlanner } from './jupiter/JupiterPlannerView'
 import { LunarEclipseMap } from './lunareclipse/LunarEclipseMap'
 import { MeridianFlipView } from './meridianflip/MeridianFlipView'
 import { MeteorShowers } from './meteorshowers/MeteorShowersView'
-import { MinorBodyFinder } from './minorbodyfinder/MinorBodyFinderView'
 import { MountPointingModel } from './mountpointing/MountPointingModel'
 import { MountRemoteControl } from './mountremotecontrol/MountRemoteControl'
 import { NightReportView } from './nightreport/NightReportView'
@@ -160,15 +159,6 @@ export const TOOL_DEFINITIONS: Readonly<Record<ToolId, ToolDefinition>> = {
 		keywords: ['asteroid', 'comet', 'NEO', 'near-Earth', 'PHA', 'potentially hazardous', 'flyby', 'closest distance', 'lunar distance', 'LD', 'minor body', 'small body', 'CAD', 'SBDB', 'JPL'],
 		icon: 'closeApproach',
 		view: CloseApproaches,
-	},
-	'minor-bodies': {
-		id: 'minor-bodies',
-		label: 'Minor Bodies',
-		summary: 'Finds observable asteroids and comets.',
-		description: 'Asteroids and comets observable from the observing site on a night, as JPL predicts them, with the recent discoveries among them.',
-		keywords: ['asteroid', 'comet', 'minor body', 'small body', 'NEO', 'PHA', 'recent', 'new', 'discovered', 'discovery', 'observable', 'tonight', 'magnitude', 'SB Observability', 'SBDB', 'JPL'],
-		icon: 'smallBodies',
-		view: MinorBodyFinder,
 	},
 	'orbital-mechanics-explorer': {
 		id: 'orbital-mechanics-explorer',
@@ -416,7 +406,7 @@ export interface ToolGroup {
 // at any time.
 // Every tool of the catalog is in exactly one group; the tools Planner, Darkroom, and Equipment own are in none.
 export const TOOL_GROUPS: readonly ToolGroup[] = [
-	{ label: 'Solar System', tools: ['jupiter-observing-planner', 'saturn-observing-planner', 'planet-observing-planner', 'minor-bodies', 'close-approaches'] },
+	{ label: 'Solar System', tools: ['jupiter-observing-planner', 'saturn-observing-planner', 'planet-observing-planner', 'close-approaches'] },
 	{ label: 'Sky Events', tools: ['planetary-events', 'meteor-showers', 'solar-eclipse-map', 'lunar-eclipse-map', 'artificial-satellites'] },
 	{ label: 'Reference', tools: ['calculator', 'astronomical-time-converter', 'orbital-mechanics-explorer', 'spice-kernel-library'] },
 ]

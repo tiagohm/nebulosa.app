@@ -11,10 +11,32 @@ import { LinkButton } from '../../ui/LinkButton'
 import { Notice } from '../../ui/Notice'
 import { NumberInput } from '../../ui/NumberInput'
 import { SectionHeading } from '../../ui/SectionHeading'
+import { SegmentedControl } from '../../ui/SegmentedControl'
 import { Select } from '../../ui/Select'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { Cell, Row, Table } from '../../ui/Table'
-import { blocksAnalysis, cohortCalibration, cohortText, LIGHT_MASTER_KINDS, LIGHT_MASTER_LABELS, type LightMaster, masterText, metricText, registrationText, REJECTION_LABELS, selectionFields, selectionOf, SEVERITY_LABELS, SEVERITY_TONES, THRESHOLDS } from './format'
+import {
+	blocksAnalysis,
+	cohortCalibration,
+	cohortText,
+	LIGHT_MASTER_KINDS,
+	LIGHT_MASTER_LABELS,
+	type LightMaster,
+	masterText,
+	metricText,
+	registrationText,
+	rejectionLabel,
+	RELATIVE_THRESHOLDS,
+	type RelativePreset,
+	relativeFields,
+	relativeFieldsOf,
+	relativePreset,
+	selectionFields,
+	selectionOf,
+	SEVERITY_LABELS,
+	SEVERITY_TONES,
+	THRESHOLDS,
+} from './format'
 import { JobProgress } from './JobProgress'
 import { cancelStackingAnalysis, imageStackingRuntime, jobEnded, latestJob, startStackingAnalysis, updateStackingCohort, updateStackingSettings } from './projects'
 
@@ -218,9 +240,15 @@ export function QualityView({ projectId, group, onGroup, selected, onSelect, onC
 	)
 }
 
+// Presets of the relative thresholds, in the order shown.
+const RELATIVE_PRESETS = ['off', 'typical', 'custom'] as const satisfies readonly RelativePreset[]
+
+// Words of each preset of the relative thresholds.
+const RELATIVE_PRESET_LABELS: Readonly<Record<RelativePreset, string>> = { off: 'Off', typical: 'Typical', custom: 'Custom' }
+
 // Text of what the settings of a project ask, for the summary of their disclosure.
 function settingsSummary(settings: StackingSettings) {
-	const thresholds = THRESHOLDS.filter((threshold) => settings.selection[threshold.key] !== undefined).length
+	const thresholds = THRESHOLDS.filter((threshold) => settings.selection[threshold.key] !== undefined).length + RELATIVE_THRESHOLDS.filter((threshold) => settings.selection.relative?.[threshold.key] !== undefined).length
 	return `Reference ${settings.referenceGroup ?? 'automatic'} · ${thresholds === 0 ? 'no thresholds' : thresholds === 1 ? '1 threshold' : `${thresholds} thresholds`}`
 }
 
@@ -230,9 +258,17 @@ function SettingsForm({ project, groups }: { readonly project: StackingProjectDe
 	const { pending, errors } = useSnapshot(imageStackingRuntime)
 	const [referenceGroup, setReferenceGroup] = useState(project.settings.referenceGroup ?? '')
 	const [fields, setFields] = useState(() => selectionFields(project.settings.selection))
+	const [relative, setRelative] = useState(() => relativeFields(project.settings.selection))
+	const [preset, setPreset] = useState(() => relativePreset(relative))
+
+	// Chooses a preset of the relative thresholds; Custom starts from the values shown, or the Typical ones when off.
+	function choosePreset(next: RelativePreset) {
+		setPreset(next)
+		setRelative(relativeFieldsOf(next, preset === 'off' ? relativeFieldsOf('typical', relative) : relative))
+	}
 
 	function save() {
-		const settings: StackingSettings = { ...(referenceGroup && { referenceGroup }), references: project.settings.references, selection: selectionOf(fields) }
+		const settings: StackingSettings = { ...(referenceGroup && { referenceGroup }), references: project.settings.references, selection: selectionOf(fields, relative) }
 		void updateStackingSettings(imageStackingRuntime, project.projectId, settings)
 	}
 
@@ -248,7 +284,18 @@ function SettingsForm({ project, groups }: { readonly project: StackingProjectDe
 						<Select label="Project reference" className="w-44 flex-none" options={['', ...groups.map((item) => item.key)]} value={referenceGroup} format={(key) => (key === '' ? 'Automatic' : key)} onChange={setReferenceGroup} />
 					</div>
 					<div className="flex flex-col gap-2">
-						<SectionHeading>Thresholds</SectionHeading>
+						<SectionHeading>Relative to the filter median</SectionHeading>
+						<SegmentedControl label="Preset" className="self-start" options={RELATIVE_PRESETS} value={preset} format={(value) => RELATIVE_PRESET_LABELS[value]} onChange={choosePreset} />
+						{preset !== 'off' && (
+							<div className="flex flex-wrap items-end gap-3">
+								{RELATIVE_THRESHOLDS.map((threshold) => (
+									<NumberInput key={threshold.key} label={threshold.label} className="w-40 min-w-0 flex-none" value={relative[threshold.key]} min={0} max={10} step={threshold.step} suffix="×" disabled={preset === 'typical'} onChange={(value) => setRelative({ ...relative, [threshold.key]: value })} />
+								))}
+							</div>
+						)}
+					</div>
+					<div className="flex flex-col gap-2">
+						<SectionHeading>Absolute limits</SectionHeading>
 						<div className="flex flex-wrap items-end gap-3">
 							{THRESHOLDS.map((threshold) => (
 								<NumberInput
@@ -278,13 +325,13 @@ function SettingsForm({ project, groups }: { readonly project: StackingProjectDe
 	)
 }
 
-// State of a measured frame, in words with a tone.
-function frameState(frame: StackingFrameSummary) {
+// State of a measured frame, in words with a tone; a threshold it fails is named from the selection of its project.
+function frameState(frame: StackingFrameSummary, selection: StackingSettings['selection']) {
 	const { analysis } = frame
 	if (!analysis) return { tone: 'muted' as const, label: 'Not Measured' }
 	if (frame.stale) return { tone: 'warning' as const, label: 'Stale' }
 	if (analysis.error !== undefined) return { tone: 'danger' as const, label: 'Failed', title: formatSentence(analysis.error) }
-	if (frame.rejected) return { tone: 'warning' as const, label: [...new Set(frame.rejected.map((reason) => REJECTION_LABELS[reason]))].join(', ') }
+	if (frame.rejected) return { tone: 'warning' as const, label: [...new Set(frame.rejected.map((reason) => rejectionLabel(reason, selection)))].join(', ') }
 	if (analysis.registration?.success === false) return { tone: 'danger' as const, label: 'Not Registered' }
 	return { tone: 'success' as const, label: 'Accepted' }
 }
@@ -311,7 +358,7 @@ function QualityTable({ projectId, group, selected, onSelect }: { readonly proje
 		<Table className="shrink-0" columns={['File', 'Stars', 'SNR', 'HFD', 'FWHM', 'Eccentricity', 'Background', 'Score', 'Registration', 'State', 'Reference']}>
 			{items.map((frame) => {
 				const quality = frame.analysis?.quality
-				const state = frameState(frame)
+				const state = frameState(frame, settings.selection)
 
 				return (
 					<Row key={frame.sourceId} selected={frame.sourceId === selected} onSelect={() => onSelect(frame.sourceId)}>

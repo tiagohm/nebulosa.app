@@ -107,10 +107,12 @@ function analyzeTarget(location: SiteLocation | undefined, target: NamedTarget) 
 // Catalog listing and best targets of the night.
 function CatalogDiscovery({ location, timeZone, onAdd, panelState }: DiscoverSectionProps) {
 	const state = useSnapshot(observingPlannerState) as ObservingPlannerState
-	const { discovery, catalog, framingFilter } = state
+	const { discovery, catalog } = state
 	const ready = !!location && !!state.eveningDate && !!state.constraints
 	const stale = discoveryStale(state, location)
 	const frame = usePlannerFrame()
+	// Framing filter in force: none while the field the profile plans with is unknown, as the panel shows it.
+	const framingFilter = frame.frame ? state.framingFilter : 'any'
 	// Whether a target passes the framing filter, judged against the field the profile plans with.
 	const framed = (target: { readonly majorAxis?: number; readonly minorAxis?: number }) => passesFramingFilter(fitOf(target, frame.frame), framingFilter)
 	const candidates = discovery?.candidates.filter(framed) ?? []

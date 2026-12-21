@@ -36,7 +36,7 @@ function harness(options: HarnessOptions = {}) {
 		geographicCoordinate: { latitude: deg(reported?.latitude ?? 0), longitude: deg(reported?.longitude ?? 0), elevation: 0 },
 		time: { ...time },
 	} as Mount
-	const state = { available: options.available ?? true, setting }
+	const state = { available: options.available ?? true, setting, now, equipment: 'eq-mount' as string | undefined }
 	const sentSites: MountSiteRequest[] = []
 	const sentTimes: MountTimeRequest[] = []
 	const events: MountSiteSyncEvent[] = []
@@ -44,7 +44,7 @@ function harness(options: HarnessOptions = {}) {
 
 	const sync = new MountSiteSync({
 		mount: (connectionId, deviceId) => (connectionId === 'c1' && deviceId === 'mount' ? mount : undefined),
-		equipmentOf: () => 'eq-mount',
+		equipmentOf: () => state.equipment,
 		settingOf: () => state.setting,
 		site: (id) => sites.find((site) => site.id === id),
 		available: () => state.available,
@@ -63,7 +63,7 @@ function harness(options: HarnessOptions = {}) {
 			return Promise.resolve(new Response(null, { status: 204 }))
 		},
 		publish: (event) => events.push(event),
-		now: () => now,
+		now: () => state.now,
 		settleMs: 0,
 		log: (line) => lines.push(line),
 	})
@@ -79,7 +79,14 @@ function harness(options: HarnessOptions = {}) {
 		await Bun.sleep(10)
 	}
 
-	return { sync, state, sentSites, sentTimes, events, lines, connect, operationEnded }
+	// Reports the clock of the mount, as the driver publishes it, at the instant of the harness.
+	const reportClock = (utc: number, offset: number) => {
+		mount.time.utc = utc
+		mount.time.offset = offset
+		sync.consume({ type: 'mount:updated', state: { connectionId: 'c1', id: 'mount', time: { utc, offset } } } as never)
+	}
+
+	return { sync, state, sentSites, sentTimes, events, lines, connect, operationEnded, reportClock }
 }
 
 test('a mount whose sync is off is never sent anything', async () => {
@@ -191,4 +198,39 @@ test('a mount that disconnects during its settle is never checked', async () => 
 	await Bun.sleep(10)
 	expect(sentSites).toEqual([])
 	expect(events).toEqual([])
+})
+
+test('a clock is compared with the instant it was reported, never with now', async () => {
+	const { connect, reportClock, state, sentTimes, events } = harness({ setting: { siteId: 'nyc', clock: true }, sites: [NEW_YORK], reported: { latitude: 40.71, longitude: -74 } })
+	// The driver reported a right clock an hour ago and never again: it is still right.
+	state.now = JULY - 3_600_000
+	reportClock(JULY - 3_600_000 + 1000, -240)
+	state.now = JULY
+	await connect()
+	expect(sentTimes).toEqual([])
+	expect(events).toMatchObject([{ outcome: 'unchanged' }])
+})
+
+test('a clock that was off when it was reported is sent', async () => {
+	const { connect, reportClock, sentTimes } = harness({ setting: { siteId: 'nyc', clock: true }, sites: [NEW_YORK], reported: { latitude: 40.71, longitude: -74 } })
+	reportClock(JULY - 600_000, -240)
+	await connect()
+	expect(sentTimes).toEqual([{ utc: JULY, offset: -240 }])
+})
+
+test('a mount not resolved to its equipment yet is checked again once a device of its connection resolves', async () => {
+	const { sync, connect, state, sentSites, events } = harness({ setting: { siteId: 'itabirito', clock: false } })
+	state.equipment = undefined
+	await connect()
+	expect(sentSites).toEqual([])
+	expect(events).toEqual([])
+
+	state.equipment = 'eq-mount'
+	sync.consume({ type: 'equipment:resolved', resolution: { connectionId: 'other', hardwareId: 'h', deviceName: 'EQ6', kind: 'mount', status: 'resolved', equipmentId: 'eq-mount' } })
+	await Bun.sleep(10)
+	expect(sentSites).toEqual([])
+	sync.consume({ type: 'equipment:resolved', resolution: { connectionId: 'c1', hardwareId: 'h', deviceName: 'EQ6', kind: 'mount', status: 'resolved', equipmentId: 'eq-mount' } })
+	await Bun.sleep(10)
+	expect(sentSites).toHaveLength(1)
+	expect(events).toMatchObject([{ outcome: 'sent' }])
 })

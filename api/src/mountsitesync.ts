@@ -11,9 +11,11 @@ import type { ObservingSite } from './workspace'
 // (MountSiteSyncSetting): never by default, an import, a merge, or a copy. A while after a mount reports connected, so
 // the driver has published what it holds, the server sends the record's site through the mount commands only when the
 // mount reports none or another one (sameSite of the toolkit), and with the clock on, the computer's UTC with the
-// offset of the site's zone at that instant, only when the mount reports none, one off by more than
-// MOUNT_CLOCK_TOLERANCE_MS, or another offset. A mount that an operation holds is never sent anything: the check runs
-// again once when an operation of it ends. Every outcome is logged and published (MountSiteSyncEvent); a site deleted,
+// offset of the site's zone at that instant, only when the mount reports none, one that was off by more than
+// MOUNT_CLOCK_TOLERANCE_MS at the instant the server received it, or another offset; a clock is compared with when it was
+// reported, never with now, since a driver need not report its clock again as it runs. A mount that an operation holds is
+// never sent anything: the check runs again once when an operation of it ends, and one that does not resolve to its
+// equipment yet is checked again once a device of its connection resolves. Every outcome is logged and published (MountSiteSyncEvent); a site deleted,
 // a send refused or ignored by the driver, an invalid zone, or a mount still held become warnings. A driver that ignores
 // the site is warned about once per connection, never sent it again in a loop.
 
@@ -85,6 +87,16 @@ interface PendingSync {
 	timer?: Timer
 	// Whether an operation held the mount, so the check runs again once when one of its operations ends.
 	held: boolean
+	// Whether the mount resolved to no equipment yet, so the check runs again once a device of its connection resolves.
+	unresolved?: boolean
+}
+
+// Clock a mount last reported, with the instant the server received it.
+interface ReportedClock {
+	// UTC instant the mount reported, Unix milliseconds.
+	readonly utc: number
+	// Instant the server received it, Unix milliseconds.
+	readonly at: number
 }
 
 // Returns the key of a mount of a connection.
@@ -102,12 +114,16 @@ async function refusalOf(response: Response) {
 export class MountSiteSync implements Disposable {
 	// Checks of the mounts that connected, by key; removed when the mount disconnects or the check ended.
 	readonly #pending = new Map<string, PendingSync>()
+	// Clock each mount last reported, by key; forgotten when it disconnects.
+	readonly #clocks = new Map<string, ReportedClock>()
 
 	// Creates the sync over its sources.
 	constructor(readonly sources: MountSiteSyncSources) {}
 
-	// Follows the devices and the operations: a mount that connects is checked after the settle, one that disconnects or
-	// leaves is forgotten, and a held mount is checked again once an operation that held it ended.
+	// Follows the devices, their clocks, their equipment, and the operations: a mount that connects is checked after the
+	// settle, one that disconnects or leaves is forgotten, the instant each clock was reported is kept, a mount without
+	// equipment is checked again once a device of its connection resolves, and a held mount once an operation that held it
+	// ended.
 	consume(event: ServerEvent) {
 		switch (event.type) {
 			case 'device:updated':
@@ -118,7 +134,22 @@ export class MountSiteSync implements Disposable {
 				this.#forget(keyOf(event.connectionId, event.id))
 				break
 			case 'connection:close':
-				for (const key of Array.from(this.#pending.keys())) if (key.startsWith(`${event.id}\n`)) this.#forget(key)
+				for (const key of this.#pending.keys().toArray()) if (key.startsWith(`${event.id}\n`)) this.#forget(key)
+				break
+			case 'mount:updated': {
+				const key = keyOf(event.state.connectionId, event.state.id)
+				const { utc } = event.state.time
+				if (this.#clocks.get(key)?.utc !== utc) this.#clocks.set(key, { utc, at: this.sources.now?.() ?? Date.now() })
+				break
+			}
+			case 'equipment:resolved':
+				if (event.resolution.status !== 'resolved') break
+
+				for (const [key, pending] of this.#pending) {
+					const [connectionId, deviceId] = key.split('\n')
+					if (pending.unresolved && connectionId === event.resolution.connectionId) void this.#check(connectionId, deviceId, false)
+				}
+
 				break
 			case 'operation:updated':
 				if (event.operation.state === 'running') break
@@ -140,10 +171,11 @@ export class MountSiteSync implements Disposable {
 		this.#pending.set(key, { held: false, timer: setTimeout(() => void this.#check(connectionId, deviceId, false), this.sources.settleMs ?? MOUNT_SITE_SYNC_SETTLE_MS) })
 	}
 
-	// Forgets the check of a mount, cancelling its wait.
+	// Forgets the check of a mount, cancelling its wait, and the clock it reported.
 	#forget(key: string) {
 		clearTimeout(this.#pending.get(key)?.timer)
 		this.#pending.delete(key)
+		this.#clocks.delete(key)
 	}
 
 	// Compares the site and clock of a mount with its setting and sends what differs, once; retry is true for the check
@@ -156,6 +188,14 @@ export class MountSiteSync implements Disposable {
 		const { sources } = this
 		const mount = sources.mount(connectionId, deviceId)
 		const equipmentId = mount?.connected ? sources.equipmentOf(connectionId, deviceId) : undefined
+
+		// Not resolved yet: its equipment, and so its setting, are known once it resolves.
+		if (mount?.connected && equipmentId === undefined) {
+			pending.unresolved = true
+			return
+		}
+
+		pending.unresolved = false
 		const setting = equipmentId === undefined ? undefined : sources.settingOf(equipmentId)
 
 		if (!mount || !setting) {
@@ -202,7 +242,10 @@ export class MountSiteSync implements Disposable {
 			}
 
 			const { utc, offset: reported } = mount.time
-			if (utc !== 0 && Math.abs(utc - now) <= MOUNT_CLOCK_TOLERANCE_MS && reported === offset) return finish(siteSent ? 'sent' : 'unchanged', { site: siteSent })
+			// The clock is compared with the instant it was reported, else with now, when its report was not followed.
+			const clock = this.#clocks.get(key)
+			const reportedAt = clock?.utc === utc ? clock.at : now
+			if (utc !== 0 && Math.abs(utc - reportedAt) <= MOUNT_CLOCK_TOLERANCE_MS && reported === offset) return finish(siteSent ? 'sent' : 'unchanged', { site: siteSent })
 			const response = await sources.setTime(connectionId, deviceId, { utc: sources.now?.() ?? Date.now(), offset })
 			if (!response.ok) return finish('failed', { site: siteSent }, await refusalOf(response))
 			return finish('sent', { site: siteSent, clock: true })
@@ -222,6 +265,6 @@ export class MountSiteSync implements Disposable {
 
 	// Cancels every wait.
 	[Symbol.dispose]() {
-		for (const key of Array.from(this.#pending.keys())) this.#forget(key)
+		for (const key of this.#pending.keys().toArray()) this.#forget(key)
 	}
 }

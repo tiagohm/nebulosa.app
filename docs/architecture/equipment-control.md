@@ -24,7 +24,7 @@ It is the operator's place for direct manual control and inspection of each devi
 ## Rules and Limitations
 
 - Opening the page, switching devices, or reloading never connects, disconnects, or commands anything.
-- Nothing is sent to a mount on connect unless the operator turned it on for that mount; then only what differs is sent, the site by the toolkit's `sameSite` and the clock when it is off by a few seconds or has another offset, never while an operation holds the mount, which is checked again once when an operation of it ends. A driver that keeps another site is warned about once, not sent it again. The clock suspends the pointing corrections, as a sent clock always does; some drivers re-initialize on a new site.
+- Nothing is sent to a mount on connect unless the operator turned it on for that mount; then only what differs is sent, the site by the toolkit's `sameSite` and the clock when it was off by a few seconds when the mount reported it, or has another offset, never while an operation holds the mount, which is checked again once when an operation of it ends, and once its equipment resolves for a mount that resolved to none yet. A driver that keeps another site is warned about once, not sent it again. The clock suspends the pointing corrections, as a sent clock always does; some drivers re-initialize on a new site.
 - The overview of the roles is not a status surface: it raises nothing and the status bar stays the only global status.
 - Command controls are disabled while a command of the device is in flight or an operation holds it; stop buttons never are.
 - Fields that type a request follow the value the device reports until the operator edits them, so a command never starts from a value read when the page opened.

@@ -1360,8 +1360,11 @@ const equipment = new EquipmentRegistry(database, {
 		broadcast(event)
 		duplicates.consume(event)
 		notifications.consume(event)
-		// A device that resolves may be what a restored arm of Safety waits for.
-		if (event.type === 'equipment:resolved') safety.consume(event)
+		// A device that resolves may be what a restored arm of Safety waits for, or a mount the site sync waits for.
+		if (event.type === 'equipment:resolved') {
+			safety.consume(event)
+			mountSiteSync.consume(event)
+		}
 		if (event.type === 'equipment:removed') {
 			captureFrames.equipmentRemoved(event.id, event.mergedInto)
 			campaigns.equipmentRemoved()

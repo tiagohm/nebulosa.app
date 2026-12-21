@@ -45,7 +45,7 @@ Rules of the workspace:
 ## Planner
 
 - Responsibility: choosing what to shoot and when, before the night.
-- Features, each a tab of its page header: Targets ([Observing Planner](observing-planner.md)), Framing ([Framing](framing.md)), and Weather ([Astro Weather](astro-weather.md)). The targets Discover lists show the [Campaigns](campaigns.md) they would count toward, a view that opens the campaign in Darkroom.
+- Features, each a tab of its page header: Targets ([Observing Planner](observing-planner.md), with the asteroids and comets of the [Minor Body Finder](minor-body-finder.md) as a source of its Discover), Framing ([Framing](framing.md)), and Weather ([Astro Weather](astro-weather.md)). The targets Discover lists show the [Campaigns](campaigns.md) they would count toward, a view that opens the campaign in Darkroom.
 - Registry: the `planner` entry of `WORKSPACE_TABS` (`web/src/shell/route.ts`), over `TOOL_DEFINITIONS`.
 
 ## Darkroom
@@ -57,7 +57,7 @@ Rules of the workspace:
 ## Tools
 
 - Responsibility: standalone utilities that need no camera or document and that no other destination owns ([Tools Integration](tools-integration.md)).
-- Features: [Calculator](calculator.md), [Astronomical Time Converter](astronomical-time-converter.md), [Solar Eclipse Map](solar-eclipse-map.md), [Lunar Eclipse Map](lunar-eclipse-map.md), [Close Approaches](close-approaches.md), [Minor Body Finder](minor-body-finder.md), [Orbital Mechanics Explorer](orbital-mechanics-explorer.md), [Jupiter Observing Planner](jupiter-observing-planner.md), [Saturn Observing Planner](saturn-observing-planner.md), [Planet Observing Planner](planet-observing-planner.md), [Planetary Events](planetary-events.md), [Meteor Showers](meteor-showers.md), [Artificial Satellites](artificial-satellites.md), [SPICE Kernel Library](spice-kernel-library.md).
+- Features: [Calculator](calculator.md), [Astronomical Time Converter](astronomical-time-converter.md), [Solar Eclipse Map](solar-eclipse-map.md), [Lunar Eclipse Map](lunar-eclipse-map.md), [Close Approaches](close-approaches.md), [Orbital Mechanics Explorer](orbital-mechanics-explorer.md), [Jupiter Observing Planner](jupiter-observing-planner.md), [Saturn Observing Planner](saturn-observing-planner.md), [Planet Observing Planner](planet-observing-planner.md), [Planetary Events](planetary-events.md), [Meteor Showers](meteor-showers.md), [Artificial Satellites](artificial-satellites.md), [SPICE Kernel Library](spice-kernel-library.md).
 - Registry: `TOOL_DEFINITIONS` and `TOOL_GROUPS` (`web/src/tools/tools.ts`).
 
 ## Sequencer

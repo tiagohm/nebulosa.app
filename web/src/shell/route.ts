@@ -45,7 +45,6 @@ export const TOOL_IDS = [
 	'solar-eclipse-map',
 	'lunar-eclipse-map',
 	'close-approaches',
-	'minor-bodies',
 	'orbital-mechanics-explorer',
 	'astro-weather',
 	'observing-planner',
@@ -147,6 +146,9 @@ export interface ToolParameters {
 	readonly planet?: string
 	// Id of the calculator the Calculator shows (such as sampling); absent for its first one.
 	readonly calculator?: string
+	// Source of Discover the Observing Planner opens on, once, for the route of a tool that moved into it: the asteroids
+	// and comets of the former Minor Bodies tool. Never written to a path.
+	readonly discover?: 'minorBodies'
 }
 
 // Location in a destination that shows tools: the catalog of Tools or one of its tools, or a tab of Planner or of
@@ -411,6 +413,8 @@ export function parseRoute(pathname: string): Route {
 		return withParameters((tabs.find((tab) => tab.slug === first) ?? tabs[0]).tool, second, third)
 	}
 
+	// The Minor Bodies tool moved into the asteroids and comets of the Observing Planner's Discover.
+	if (workspace === 'tools' && first === 'minor-bodies') return { workspace: 'planner', tool: 'observing-planner', discover: 'minorBodies' }
 	if (workspace === 'tools') return isToolId(first) && toolRoute(first).workspace === 'tools' ? withParameters(first, second, third) : { workspace }
 
 	return { workspace }

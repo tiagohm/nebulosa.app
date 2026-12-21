@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { assessFraming, framingDetail } from './framingfit'
+import { DEG2RAD } from 'nebulosa/src/core/constants'
+import { assessFraming, framingDetail, passesFramingFilter } from './framingfit'
 
 const ARCMIN = Math.PI / (180 * 60)
 
@@ -45,4 +46,17 @@ describe('framing fit', () => {
 		expect(framingDetail({ fit: 'mosaic', fill: 1.7, factor: 0.47, pixels: 7037, panels: 2 })).toBe('170 % of the field · 7037 px across · about 2 panels')
 		expect(framingDetail({ fit: 'good', fill: 0.5, factor: 1 })).toBe('50 % of the field')
 	})
+})
+
+test('the framing filter keeps the targets that fit, or those needing a mosaic, and one of unknown size only for any', () => {
+	const frame = { width: 2 * DEG2RAD, height: 1.5 * DEG2RAD }
+	const good = assessFraming(1 * DEG2RAD, undefined, frame)
+	const tight = assessFraming(1.8 * DEG2RAD, 1 * DEG2RAD, frame)
+	const mosaic = assessFraming(3 * DEG2RAD, undefined, frame)
+	const small = assessFraming(0.1 * DEG2RAD, undefined, frame)
+	expect([good, tight, mosaic, small].map((assessment) => passesFramingFilter(assessment, 'fits'))).toEqual([true, true, false, false])
+	expect([good, tight, mosaic, small].map((assessment) => passesFramingFilter(assessment, 'mosaic'))).toEqual([false, false, true, false])
+	expect([good, mosaic, undefined].map((assessment) => passesFramingFilter(assessment, 'any'))).toEqual([true, true, true])
+	expect(passesFramingFilter(undefined, 'fits')).toBe(false)
+	expect(passesFramingFilter(undefined, 'mosaic')).toBe(false)
 })

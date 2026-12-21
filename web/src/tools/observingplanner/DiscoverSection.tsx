@@ -7,7 +7,9 @@ import { formatAngularSize, formatHours, formatSpan, MISSING, formatSentence } f
 import type { Framing } from '../../framing/geometry'
 import type { SiteLocation } from '../../location/site'
 import { sendToSequencer } from '../../sequencer/handoff'
+import { CollapsibleSection } from '../../shell/CollapsibleSection'
 import { navigate, routeState, toolRoute } from '../../shell/route'
+import type { WorkspacePanelState } from '../../shell/WorkspaceLayout'
 import { formatMagnitude } from '../../sky/format'
 import { fetchSkyPosition } from '../../sky/sky'
 import { Button } from '../../ui/Button'
@@ -22,7 +24,9 @@ import { Select } from '../../ui/Select'
 import { StatusBadge } from '../../ui/StatusBadge'
 import { Cell, Row, SortHeader, Table, type TableColumn } from '../../ui/Table'
 import { TextInput } from '../../ui/TextInput'
+import { MinorBodyDiscovery } from '../minorbodyfinder/MinorBodyDiscovery'
 import { formatScore } from './format'
+import { type FramingFilter, passesFramingFilter } from './framingfit'
 import { FitLabel, FrameLine, fitOf, usePlannerFrame } from './FramingParts'
 import {
 	analyze,
@@ -51,9 +55,12 @@ import { WindowBand } from './WindowBand'
 // the night, evaluated by the server in batches that add up. The coverage line says how many objects were evaluated of how
 // many match, so a partial ranking is never shown as the whole catalog's. A target is analyzed by choosing its row and
 // added to a plan with its own button. Each target with a known size says how it fits the field of view the profile plans
-// with (the Equipment Setup's, or the active Sky Framing preset), which also breaks ties of the score. Wide screens show
-// tables whose headers sort the best targets; phones show the same targets as two-line rows. Asteroids and comets are not ranked: they are looked up one at a time in the Small-Body
-// Database, then analyzed or added like any other target.
+// with (the Equipment Setup's, or the active Sky Framing preset), which also breaks ties of the score, and the framing
+// filter keeps only those that fit it, or only those that need a mosaic. The filters of the catalog are in the
+// contextual panel (DiscoverFilters), the table keeping only its sorting. Wide screens show tables whose headers sort
+// the best targets; phones show the same targets as two-line rows. Asteroids and comets are not ranked: the list of
+// those JPL predicts observable on a night (MinorBodyDiscovery), with its own filters in the panel, sits under a lookup
+// of one body at a time in the Small-Body Database, analyzed or added like any other target.
 
 // Columns of the catalog listing.
 const CATALOG_COLUMNS: readonly TableColumn[] = ['Target', 'Type', 'Const.', { key: 'magnitude', label: 'Mag', numeric: true }, { key: 'size', label: 'Size', numeric: true }, 'Framing', { key: 'actions', label: '' }]
@@ -69,16 +76,25 @@ export interface DiscoverSectionProps {
 	readonly timeZone: string
 	// Asks to add a target to a plan.
 	readonly onAdd: (target: NamedTarget) => void
+	// Contextual panel of the planner, whose filters and inspector the lists open.
+	readonly panelState: WorkspacePanelState
 }
 
 // Discover section of the Observing Planner.
-export function DiscoverSection({ location, timeZone, onAdd }: DiscoverSectionProps) {
+export function DiscoverSection({ location, timeZone, onAdd, panelState }: DiscoverSectionProps) {
 	const state = useSnapshot(observingPlannerState) as ObservingPlannerState
 
 	return (
 		<div className="flex flex-col gap-4">
 			<SegmentedControl className="self-start" options={DISCOVER_SOURCES} value={state.discoverSource} format={(source) => DISCOVER_SOURCE_LABELS[source]} onChange={(source) => (observingPlannerState.discoverSource = source)} />
-			{state.discoverSource === 'minorBodies' ? <MinorBodySearch location={location} onAdd={onAdd} /> : <CatalogDiscovery location={location} timeZone={timeZone} onAdd={onAdd} />}
+			{state.discoverSource === 'minorBodies' ? (
+				<>
+					<MinorBodySearch location={location} onAdd={onAdd} />
+					<MinorBodyDiscovery site={location} timeZone={timeZone} panelState={panelState} />
+				</>
+			) : (
+				<CatalogDiscovery location={location} timeZone={timeZone} onAdd={onAdd} panelState={panelState} />
+			)}
 		</div>
 	)
 }
@@ -89,41 +105,21 @@ function analyzeTarget(location: SiteLocation | undefined, target: NamedTarget) 
 }
 
 // Catalog listing and best targets of the night.
-function CatalogDiscovery({ location, timeZone, onAdd }: DiscoverSectionProps) {
+function CatalogDiscovery({ location, timeZone, onAdd, panelState }: DiscoverSectionProps) {
 	const state = useSnapshot(observingPlannerState) as ObservingPlannerState
-	const { filter, discovery, catalog } = state
+	const { discovery, catalog, framingFilter } = state
 	const ready = !!location && !!state.eveningDate && !!state.constraints
 	const stale = discoveryStale(state, location)
 	const frame = usePlannerFrame()
-
-	// Toggles a class of the filter.
-	function toggleClass(value: SkyCatalogClass, checked: boolean) {
-		const classes = observingPlannerState.filter.classes
-		observingPlannerState.filter.classes = checked ? [...classes, value] : classes.filter((e) => e !== value)
-	}
+	// Whether a target passes the framing filter, judged against the field the profile plans with.
+	const framed = (target: { readonly majorAxis?: number; readonly minorAxis?: number }) => passesFramingFilter(fitOf(target, frame.frame), framingFilter)
+	const candidates = discovery?.candidates.filter(framed) ?? []
+	const entries = catalog?.entries.filter(framed) ?? []
+	const hidden = framingFilter === 'any' ? undefined : FRAMING_FILTER_HIDDEN[framingFilter]
 
 	return (
 		<div className="flex flex-col gap-4">
-			<section className="flex flex-col gap-3 rounded-md border border-line-100 bg-base-100 p-4">
-				<div className="flex flex-wrap items-end gap-3">
-					<TextInput label="Name or designation" className="min-w-48 flex-1" value={filter.text} placeholder="M 42, Orion, NGC 253…" onChange={(event) => (observingPlannerState.filter.text = event.target.value)} />
-					<NumberInput label="Faintest magnitude" className="w-40" value={filter.maximumMagnitude} min={-2} max={20} step={0.5} onChange={(value) => (observingPlannerState.filter.maximumMagnitude = value)} />
-				</div>
-				<div className="flex flex-wrap gap-x-8 gap-y-3">
-					<Field label="Classes">
-						<div className="flex flex-wrap gap-x-4 gap-y-2">
-							{CATALOG_CLASSES.map((value) => (
-								<Checkbox key={value} label={CLASS_LABELS[value]} checked={filter.classes.includes(value)} onChange={(checked) => toggleClass(value, checked)} />
-							))}
-						</div>
-					</Field>
-					<Field label="Also include">
-						<div className="flex flex-wrap gap-x-4 gap-y-2">
-							<Checkbox label="Moon and planets" checked={filter.includeBodies} onChange={(checked) => (observingPlannerState.filter.includeBodies = checked)} />
-							<Checkbox label="Unknown magnitudes" checked={filter.includeUnknownMagnitude} onChange={(checked) => (observingPlannerState.filter.includeUnknownMagnitude = checked)} />
-						</div>
-					</Field>
-				</div>
+			<section className="flex flex-col gap-3">
 				<div className="flex flex-wrap gap-2">
 					<Button disabled={!ready || state.discoveryLoading} title={ready ? undefined : 'Set the observing site of this profile to rank the targets of a night'} onClick={() => location && void discover(observingPlannerState, location)}>
 						Find Best Targets
@@ -136,6 +132,9 @@ function CatalogDiscovery({ location, timeZone, onAdd }: DiscoverSectionProps) {
 							Stop
 						</Button>
 					)}
+					<Button variant="secondary" onClick={() => panelState.show('filters')}>
+						Filters
+					</Button>
 				</div>
 			</section>
 			{state.discoveryError && <Notice error>{formatSentence(state.discoveryError)}</Notice>}
@@ -144,7 +143,7 @@ function CatalogDiscovery({ location, timeZone, onAdd }: DiscoverSectionProps) {
 					<div className="flex flex-wrap items-baseline justify-between gap-2">
 						<h2 className="m-0 text-base font-medium text-ink-100">Best targets</h2>
 						<span className="text-xs text-ink-300 tabular-nums">
-							Evaluated {discovery.evaluated} of {discovery.total} · {discovery.candidates.length} observable
+							Evaluated {discovery.evaluated} of {discovery.total} · {discovery.candidates.length} observable{hidden && ` · ${discovery.candidates.length - candidates.length} ${hidden}`}
 						</span>
 					</div>
 					{stale && (
@@ -156,7 +155,13 @@ function CatalogDiscovery({ location, timeZone, onAdd }: DiscoverSectionProps) {
 						</div>
 					)}
 					<FrameLine frame={frame} />
-					{discovery.candidates.length === 0 ? <Notice>No target evaluated so far is observable with these constraints.</Notice> : <Candidates candidates={discovery.candidates} night={discovery.night} frame={frame.frame} stale={stale} location={location} timeZone={timeZone} onAdd={onAdd} />}
+					{discovery.candidates.length === 0 ? (
+						<Notice>No target evaluated so far is observable with these constraints.</Notice>
+					) : candidates.length === 0 ? (
+						<Notice>No observable target passes the framing filter.</Notice>
+					) : (
+						<Candidates candidates={candidates} night={discovery.night} frame={frame.frame} stale={stale} location={location} timeZone={timeZone} onAdd={onAdd} />
+					)}
 					{discovery.nextCursor && (
 						<Button
 							variant="secondary"
@@ -178,10 +183,11 @@ function CatalogDiscovery({ location, timeZone, onAdd }: DiscoverSectionProps) {
 						<h2 className="m-0 text-base font-medium text-ink-100">Catalog</h2>
 						<span className="text-xs text-ink-300 tabular-nums">
 							{catalog.entries.length} of {catalog.total}
+							{hidden && ` · ${catalog.entries.length - entries.length} ${hidden}`}
 						</span>
 					</div>
 					<Table columns={CATALOG_COLUMNS} className="max-sm:hidden">
-						{catalog.entries.map((entry) => {
+						{entries.map((entry) => {
 							const target = { target: entry.ref, name: entry.name }
 							return (
 								<Row key={entry.ref.id} onSelect={location ? () => analyzeTarget(location, target) : undefined} title={location ? `Analyze ${entry.name}` : undefined}>
@@ -204,7 +210,7 @@ function CatalogDiscovery({ location, timeZone, onAdd }: DiscoverSectionProps) {
 						})}
 					</Table>
 					<TargetList>
-						{catalog.entries.map((entry) => {
+						{entries.map((entry) => {
 							const target = { target: entry.ref, name: entry.name }
 							return (
 								<TargetListItem key={entry.ref.id} target={target} location={location} onAdd={onAdd} aside={entry.constellation}>
@@ -224,6 +230,54 @@ function CatalogDiscovery({ location, timeZone, onAdd }: DiscoverSectionProps) {
 				</section>
 			)}
 		</div>
+	)
+}
+
+// Options of the framing filter, in the order shown, and the words of each.
+const FRAMING_FILTERS: readonly FramingFilter[] = ['any', 'fits', 'mosaic']
+const FRAMING_FILTER_LABELS: Readonly<Record<FramingFilter, string>> = { any: 'Any', fits: 'Fits', mosaic: 'Needs a mosaic' }
+
+// Words of the targets a framing filter hides, after their count.
+const FRAMING_FILTER_HIDDEN: Readonly<Record<Exclude<FramingFilter, 'any'>, string>> = { fits: 'not fitting the field hidden', mosaic: 'fitting the field hidden' }
+
+// Filters of the catalog source of Discover, in the contextual panel: which objects (name, faintest magnitude, classes,
+// and what else to include), which the server lists and ranks by, and how they fit the field, which the tab applies to
+// what is shown. The framing filter needs the field the profile plans with, and a target of unknown size passes only Any.
+export function DiscoverFilters() {
+	const state = useSnapshot(observingPlannerState) as ObservingPlannerState
+	const { filter, framingFilter } = state
+	const frame = usePlannerFrame()
+
+	// Toggles a class of the filter.
+	function toggleClass(value: SkyCatalogClass, checked: boolean) {
+		const classes = observingPlannerState.filter.classes
+		observingPlannerState.filter.classes = checked ? [...classes, value] : classes.filter((e) => e !== value)
+	}
+
+	return (
+		<>
+			<CollapsibleSection id="observingPlanner.filter.objects" title="Objects">
+				<TextInput label="Name or designation" value={filter.text} placeholder="M 42, Orion, NGC 253…" onChange={(event) => (observingPlannerState.filter.text = event.target.value)} />
+				<NumberInput label="Faintest magnitude" value={filter.maximumMagnitude} min={-2} max={20} step={0.5} onChange={(value) => (observingPlannerState.filter.maximumMagnitude = value)} />
+				<Field label="Classes">
+					<div className="flex flex-wrap gap-x-4 gap-y-2">
+						{CATALOG_CLASSES.map((value) => (
+							<Checkbox key={value} label={CLASS_LABELS[value]} checked={filter.classes.includes(value)} onChange={(checked) => toggleClass(value, checked)} />
+						))}
+					</div>
+				</Field>
+				<Field label="Also include">
+					<div className="flex flex-wrap gap-x-4 gap-y-2">
+						<Checkbox label="Moon and planets" checked={filter.includeBodies} onChange={(checked) => (observingPlannerState.filter.includeBodies = checked)} />
+						<Checkbox label="Unknown magnitudes" checked={filter.includeUnknownMagnitude} onChange={(checked) => (observingPlannerState.filter.includeUnknownMagnitude = checked)} />
+					</div>
+				</Field>
+			</CollapsibleSection>
+			<CollapsibleSection id="observingPlanner.filter.framing" title="Framing">
+				<SegmentedControl label="Fits the field" options={FRAMING_FILTERS} value={frame.frame ? framingFilter : 'any'} format={(value) => FRAMING_FILTER_LABELS[value]} disabled={!frame.frame} onChange={(value) => (observingPlannerState.framingFilter = value)} />
+				<FrameLine frame={frame} />
+			</CollapsibleSection>
+		</>
 	)
 }
 

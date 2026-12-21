@@ -16,7 +16,7 @@ import { formatDesignated, formatEvening, loadMinorBodyCatalog, MINOR_BODY_CATAL
 import { runMinorBodySearch } from './MinorBodyFinderFilters'
 import { poorOrbitTitle } from './MinorBodyFinderTable'
 
-// Recent discoveries of the Minor Bodies tool without a night: the bodies SBDB first observed within the span of the
+// Recent discoveries of the asteroids and comets of Discover without a night: the bodies SBDB first observed within the span of the
 // filters, newest first, paged by SBDB, with the count of each orbit class on the first page. A row shows when it was
 // first observed and designated, how well its orbit is known, its brightness parameter, and its perihelion; whether it is
 // observable is asked for one row at a time in the inspector, or for all of them by searching the evening with the same

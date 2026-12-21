@@ -23,7 +23,7 @@ It answers what is worth observing tonight from the site, when, and for how long
 - Has meteor shower observations analyzed by [Meteor Showers](meteor-showers.md).
 - Shares its night geometry with [Planetary Events](planetary-events.md) and the [Jupiter](jupiter-observing-planner.md), [Saturn](saturn-observing-planner.md), and [Planet](planet-observing-planner.md) Observing Planners.
 - Judges how targets fit a framing of [Framing](framing.md), the Equipment Setup's by default.
-- Receives targets from the [Sky Map](sky-map.md) and the [Minor Body Finder](minor-body-finder.md) (Add to Observing Planner) and shows them in the Sky (Show in Sky).
+- Hosts the [Minor Body Finder](minor-body-finder.md) as the Asteroids & Comets source of Discover, whose objects it receives (Add to a Plan) with those of the [Sky Map](sky-map.md), and shows them in the Sky (Show in Sky).
 - Persists the plans and the orbital elements of the minor bodies they name in the database and publishes every plan change (see [Persistence and State](persistence-and-state.md)); everything derived stays in memory.
 
 ## Rules and Limitations
@@ -36,3 +36,4 @@ It answers what is worth observing tonight from the site, when, and for how long
 - Saved elements let a plan be analyzed offline and after a restart; nothing refreshes them by itself.
 - The schedule is only diagnosed: nothing moves, shortens, drops, or reorders an item, priority included, and conflicts may be saved.
 - Discovery ranks the catalog in batches, so it is never a global ranking until every batch is read.
+- How a target fits the field only labels and orders it, and filters what the tab shows (fits, or needs a mosaic); it never changes what the server ranks, and a target of unknown size passes only the filter that keeps every target.

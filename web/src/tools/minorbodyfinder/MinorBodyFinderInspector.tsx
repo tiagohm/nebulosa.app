@@ -50,7 +50,7 @@ import {
 } from './minorbodyfinder'
 import { MinorBodyHandoffs } from './MinorBodyHandoffs'
 
-// Inspector of the Minor Bodies tool: what JPL predicts of the row selected for the night, the quality of its orbit, its
+// Inspector of the asteroid or comet selected in Discover: what JPL predicts of the row selected for the night, the quality of its orbit, its
 // accurate place now or at transit and its motion through the Sky's ephemeris, the uncertainty of that place, whether a
 // kernel of the library covers the night, and then what SBDB publishes about it. The list values are JPL's and are never
 // used to point: every action hands the object to another tool by its SPK-ID, which computes it itself. Sections that ask
@@ -161,7 +161,9 @@ function QualitySection({ row }: { readonly row: MinorBodyFinderRow }) {
 			<OptionalDataRow label="First observed">{enrichment.firstObservation}</OptionalDataRow>
 			<OptionalDataRow label="Designated">{row.designated && formatDesignated(row.designated)}</OptionalDataRow>
 			<OptionalDataRow label="Orbit solved">{enrichment.solutionDate === undefined ? undefined : formatDateTime(enrichment.solutionDate, 'UTC', false)}</OptionalDataRow>
-			<Notice>The first observation is the earliest used in the orbit; images found later (precoveries) move it back. A condition code of 6 or more, or an arc under 3 days, is flagged here as poorly determined; the 3σ ellipse under Uncertainty says how far off the place may be tonight.</Notice>
+			<FoldedNote summary="How the orbit is judged">
+				The first observation is the earliest used in the orbit; images found later (precoveries) move it back. A condition code of 6 or more, or an arc under 3 days, is flagged here as poorly determined; the 3σ ellipse under Uncertainty says how far off the place may be tonight.
+			</FoldedNote>
 		</CollapsibleSection>
 	)
 }

@@ -71,3 +71,14 @@ export function framingDetail({ fill, pixels, panels }: FramingAssessment) {
 	if (panels !== undefined) parts.push(`about ${panels} panels`)
 	return parts.join(' · ')
 }
+
+// Filter of the targets by how they fit the field: any target, those that fit it (good or tight), or those that need a
+// mosaic. A target of unknown size is judged by none, so it passes only any.
+export type FramingFilter = 'any' | 'fits' | 'mosaic'
+
+// Returns whether a target of an assessment (undefined when its size or the field is unknown) passes a framing filter.
+export function passesFramingFilter(assessment: FramingAssessment | undefined, filter: FramingFilter) {
+	if (filter === 'any') return true
+	if (!assessment) return false
+	return filter === 'mosaic' ? assessment.fit === 'mosaic' : assessment.fit === 'good' || assessment.fit === 'tight'
+}

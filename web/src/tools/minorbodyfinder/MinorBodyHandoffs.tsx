@@ -3,9 +3,10 @@ import { PanelActions } from '../../shell/PanelActions'
 import { showCloseApproachesOf } from '../closeapproaches/closeapproaches'
 import { exploreMinorBodyOrbit, planMinorBody, showMinorBodyInSky } from './minorbodyfinder'
 
-// Handoffs of the Minor Bodies tool, declared to the panel's header: each opens another tool on the object by its SPK-ID,
-// which computes it itself. The Sky leads, at the transit of the night when there is one, since the Sky's clock may be in
-// daylight, then the Sky keeping its clock, the Observing Planner, the Orbital Mechanics Explorer, and Close Approaches.
+// Handoffs of an asteroid or comet of Discover, declared to the panel's header: each opens another tool on the object by
+// its SPK-ID, which computes it itself. The Sky leads, at the transit of the night when there is one, since the Sky's
+// clock may be in daylight, then the Sky keeping its clock, a plan of the Observing Planner, the Orbital Mechanics
+// Explorer, and Close Approaches.
 // Nothing here changes a site or a device.
 
 interface MinorBodyHandoffsProps {
@@ -29,7 +30,7 @@ export function MinorBodyHandoffs({ identity, site, transit }: MinorBodyHandoffs
 			actions={[
 				...(transit === undefined ? [] : [{ id: 'skyAtTransit', icon: 'sky', badge: 'transit', label: 'Show in Sky at Transit', disabled, primary: true, reason: UNKNOWN_IDENTITY, onClick: () => identity && showMinorBodyInSky(identity, site, transit) } as const]),
 				{ id: 'sky', icon: 'sky', label: "Show in Sky (keeps the Sky's clock)", disabled, primary: true, reason: UNKNOWN_IDENTITY, onClick: () => identity && showMinorBodyInSky(identity, site) },
-				{ id: 'planner', icon: 'compass', badge: 'plus', label: 'Add to Observing Planner', disabled, reason: UNKNOWN_IDENTITY, onClick: () => identity && planMinorBody(identity) },
+				{ id: 'planner', icon: 'compass', badge: 'plus', label: 'Add to a Plan', disabled, reason: UNKNOWN_IDENTITY, onClick: () => identity && planMinorBody(identity) },
 				{ id: 'orbit', icon: 'orbit', label: 'Explore Orbit', disabled, reason: UNKNOWN_IDENTITY, onClick: () => identity && exploreMinorBodyOrbit(identity) },
 				{ id: 'closeApproaches', icon: 'closeApproach', label: 'Close Approaches', disabled, reason: UNKNOWN_IDENTITY, onClick: () => identity && showCloseApproachesOf({ spkId: identity.spkId, name: identity.name }) },
 			]}

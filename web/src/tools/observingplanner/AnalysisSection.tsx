@@ -206,7 +206,7 @@ function MinorBodyDetails({ analysis, cursor, timeZone }: { readonly analysis: T
 				<p className="m-0 text-sm text-ink-300">No source gives this body's trajectory over the night, so nothing is known of its visibility.</p>
 			)}
 			{ephemeris && ephemeris.attempts.length > 0 && <p className="m-0 text-xs text-ink-300">{`Tried before: ${ephemeris.attempts.map((attempt) => `${ATTEMPT_LABELS[attempt.source]} (${EPHEMERIS_SKIP_REASONS[attempt.reason]})`).join('; ')}.`}</p>}
-			{ephemeris?.approximate && <Notice>A two-body orbit ignores the planets' pull: its error grows with the age of the elements and near the planets. Enable an SPK kernel of the body, or allow JPL, for an accurate trajectory.</Notice>}
+			{ephemeris?.approximate && <Notice>A two-body orbit ignores the planets' pull and drifts with the age of its elements. Enable an SPK kernel of the body, or allow JPL.</Notice>}
 			<Notice>Positions are geometric and topocentric, without light-time. Magnitudes are estimates from published photometry; comets often differ.</Notice>
 		</section>
 	)

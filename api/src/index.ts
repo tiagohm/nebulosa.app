@@ -1708,7 +1708,22 @@ const darvAnalyzer = new DarvAnalyzer(images)
 
 // DARV sessions of the cameras of the open connections, moving the mounts with the commander of the mount commands,
 // taking their frames with the capturer of the captures, and analyzing them on a worker of their own.
-const darv = new DarvSessions(connections.devices, (id) => connections.client(id), operations, mounts.commander, captures.capturer, images, captureFrames, darvAnalyzer, publish)
+const darv = new DarvSessions(
+	connections.devices,
+	(id) => connections.client(id),
+	operations,
+	mounts.commander,
+	captures.capturer,
+	images,
+	captureFrames,
+	darvAnalyzer,
+	publish,
+	undefined,
+	(camera) => {
+		const id = equipment.resolvedEquipment(camera)
+		return id === undefined ? undefined : equipment.equipmentSensor(id)?.pixelSize
+	},
+)
 
 // Projects of light frames for Image Stacking, which need no connection and hold no device. Imports never read the
 // directories of Nebulosa: its stacks and the Calibration Library.

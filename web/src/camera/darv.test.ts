@@ -206,8 +206,8 @@ test('the focal length goes with a measurement only when known, and the polar er
 	expect(darvMeasurementRequest(DEFAULT_DARV_SETTINGS, DEFAULT_EXPOSURE_SETTINGS, 'SPEED_1', undefined, 650).focalLength).toBe(650)
 
 	expect(darvErrorText(undefined)).toBeUndefined()
-	expect(darvErrorText({ status: 'estimated', axis: 'azimuth', magnitude: deg(4.23 / 60), upperBound: false, confidence: 0.8 })).toBe('≈ 4.2′ in azimuth')
-	expect(darvErrorText({ status: 'estimated', axis: 'altitude', magnitude: deg(12.6 / 60), upperBound: false, confidence: 0.8 })).toBe('≈ 13′ in altitude')
-	expect(darvErrorText({ status: 'estimated', axis: 'azimuth', magnitude: deg(38.4 / 3600), upperBound: true, confidence: 0.8 })).toBe('< 38″ in azimuth')
+	expect(darvErrorText({ status: 'estimated', axis: 'azimuth', magnitude: deg(4.23 / 60), confidence: 0.8 })).toBe('≈ 4.2′ in azimuth')
+	expect(darvErrorText({ status: 'estimated', axis: 'altitude', magnitude: deg(12.6 / 60), confidence: 0.8 })).toBe('≈ 13′ in altitude')
+	expect(darvErrorText({ status: 'estimated', axis: 'azimuth', magnitude: deg(38.4 / 3600), confidence: 0.8 })).toBe('≈ 38″ in azimuth')
 	expect(darvErrorText({ status: 'geometryDegenerate', axis: 'azimuth' })).toBe('Point nearer the meridian to estimate the azimuth error')
 })

@@ -37,14 +37,14 @@ export interface DarvMeasurementResult {
 	// Reasons for missing or rejected information, as the toolkit names them.
 	readonly diagnostics: readonly DarvAnalysisFailureReason[]
 	// Size of the polar error the drift implies for the axis adjusted; absent without the optics, the site, or the pointing
-	// of the mount, and for an inconclusive analysis.
+	// of the mount, and unless measured.
 	readonly estimatedError?: DarvErrorEstimate
 }
 
 // Size of the polar error of one axis a DARV frame implies, the other one assumed negligible (the toolkit's
-// estimateDarvPolarErrorComponent): estimated, with the angle in radians, an upper bound for a limited analysis, and the
-// geometry-only confidence in [0, 1]; or not estimable where the drift barely depends on that axis.
-export type DarvErrorEstimate = { readonly status: 'estimated'; readonly axis: DarvExposureMode; readonly magnitude: Angle; readonly upperBound: boolean; readonly confidence: number } | { readonly status: 'geometryDegenerate'; readonly axis: DarvExposureMode }
+// estimateDarvPolarErrorComponent): estimated, with the angle in radians and the geometry-only confidence in [0, 1]; or
+// not estimable where the drift barely depends on that axis.
+export type DarvErrorEstimate = { readonly status: 'estimated'; readonly axis: DarvExposureMode; readonly magnitude: Angle; readonly confidence: number } | { readonly status: 'geometryDegenerate'; readonly axis: DarvExposureMode }
 
 // Where a DARV frame was taken from, at the middle of its exposure.
 export interface DarvFrameGeometry {
@@ -198,15 +198,14 @@ export function darvAnalysis(result: DarvImageAnalysisResult): DarvAnalysis {
 }
 
 // Returns the size of the polar error of the axis adjusted that an analysis implies, from where its frame was taken: the
-// aggregate drift of a measured one, or the largest drift of the trails of a limited one as an upper bound, converted
-// to radians per second by the scale. Undefined for an inconclusive analysis or a limited one without a finite drift.
-export function darvErrorEstimate(analysis: Pick<DarvAnalysis, 'status' | 'driftMagnitude' | 'trails'>, axis: DarvExposureMode, geometry: DarvFrameGeometry): DarvErrorEstimate | undefined {
-	const upperBound = analysis.status === 'limited'
-	const pixels = analysis.status === 'measured' ? analysis.driftMagnitude : upperBound ? Math.max(...analysis.trails.map((trail) => trail.driftMagnitude).filter(Number.isFinite)) : undefined
+// aggregate drift of a measured one, converted to radians per second by the scale. Undefined unless measured: the drift of
+// a clipped or unresolved trail is cut short, so it bounds nothing.
+export function darvErrorEstimate(analysis: Pick<DarvAnalysis, 'status' | 'driftMagnitude'>, axis: DarvExposureMode, geometry: DarvFrameGeometry): DarvErrorEstimate | undefined {
+	const pixels = analysis.status === 'measured' ? analysis.driftMagnitude : undefined
 	if (pixels === undefined || !Number.isFinite(pixels)) return undefined
 	const component = estimateDarvPolarErrorComponent({ drift: pixels * geometry.scale, hourAngle: geometry.hourAngle, latitude: geometry.latitude }, axis)
 	if (component.status !== 'ok') return { status: 'geometryDegenerate', axis }
-	return { status: 'estimated', axis, magnitude: Math.abs(component.error), upperBound, confidence: component.confidence }
+	return { status: 'estimated', axis, magnitude: Math.abs(component.error), confidence: component.confidence }
 }
 
 // Copies a trail of the toolkit into the shape published to clients.

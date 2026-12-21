@@ -17,7 +17,7 @@ import type { DarvRunTiming } from 'nebulosa/src/observation/alignment/darv.runn
 import { CaptureFrameRegistry } from './captureframes'
 import { CameraCaptures, type CaptureStartRequest } from './captures'
 import { ConnectionManager } from './connection'
-import { type DarvEvent, type DarvMeasurementRequest, type DarvRequest, type DarvSession, DarvSessions } from './darv'
+import { type DarvEvent, darvFrameGeometry, type DarvMeasurementRequest, type DarvRequest, type DarvSession, DarvSessions } from './darv'
 import { type DarvAnalysis, darvAnalysis, DarvAnalyzer, darvErrorEstimate } from './darv.analysis'
 import { AppDatabase } from './database'
 import { ImageStore } from './images'
@@ -397,7 +397,7 @@ describe('DARV analysis', () => {
 		const [azimuthFactor, altitudeFactor] = darvGeometryFactors(GEOMETRY.latitude, GEOMETRY.hourAngle)
 		const drift = 0.5 * ASEC2RAD
 		const azimuth = darvErrorEstimate(ANALYSIS, 'azimuth', GEOMETRY)
-		expect(azimuth).toMatchObject({ status: 'estimated', axis: 'azimuth', upperBound: false })
+		expect(azimuth).toMatchObject({ status: 'estimated', axis: 'azimuth' })
 		if (azimuth?.status !== 'estimated') throw new Error('not estimated')
 		expect(azimuth.magnitude / Math.abs(drift / (SIDEREAL_DRIFT_RATE * azimuthFactor))).toBeCloseTo(1, 2)
 		expect(azimuth.confidence).toBeCloseTo(Math.abs(azimuthFactor), 9)
@@ -410,22 +410,11 @@ describe('DARV analysis', () => {
 		expect(coarse.magnitude / azimuth.magnitude).toBeCloseTo(2, 9)
 	})
 
-	test('a limited analysis is an upper bound from its largest trail, and an inconclusive one is no estimate', () => {
-		const limited: DarvAnalysis = {
-			...ANALYSIS,
-			status: 'limited',
-			trails: [
-				{ ...ANALYSIS.trails[0], driftMagnitude: 0.2, clipped: true },
-				{ ...ANALYSIS.trails[0], driftMagnitude: 0.4, unresolved: true },
-			],
-		}
+	test('only a measured analysis gives an estimate: the drift of clipped trails bounds nothing', () => {
+		const limited: DarvAnalysis = { ...ANALYSIS, status: 'limited', trails: [{ ...ANALYSIS.trails[0], driftMagnitude: 0.2, clipped: true }] }
 		delete (limited as { driftMagnitude?: number }).driftMagnitude
-		const bound = darvErrorEstimate(limited, 'azimuth', GEOMETRY)
-		const measured = darvErrorEstimate({ ...ANALYSIS, driftMagnitude: 0.4 }, 'azimuth', GEOMETRY)
-		expect(bound).toMatchObject({ status: 'estimated', upperBound: true })
-		if (bound?.status !== 'estimated' || measured?.status !== 'estimated') throw new Error('not estimated')
-		expect(bound.magnitude).toBeCloseTo(measured.magnitude, 12)
-		expect(darvErrorEstimate({ ...ANALYSIS, status: 'inconclusive', trails: [] }, 'azimuth', GEOMETRY)).toBeUndefined()
+		expect(darvErrorEstimate(limited, 'azimuth', GEOMETRY)).toBeUndefined()
+		expect(darvErrorEstimate({ ...ANALYSIS, status: 'inconclusive' }, 'azimuth', GEOMETRY)).toBeUndefined()
 	})
 
 	test('where the drift barely depends on the axis adjusted, the error is not estimated', () => {
@@ -450,5 +439,18 @@ describe('DARV analysis', () => {
 		const aborted = new AbortController()
 		aborted.abort(new Error('aborted'))
 		await expect(analyzer.analyze('frame', timing, 'WEST', aborted.signal)).rejects.toThrow('aborted')
+	})
+})
+
+describe('DARV frame geometry', () => {
+	const mount = { hasGeographicCoordinate: true, geographicCoordinate: { latitude: deg(40), longitude: deg(-74), elevation: meter(10) }, hasEquatorialCoordinate: true, equatorialCoordinate: { rightAscension: hour(5), declination: 0 } }
+	const request = { focalLength: 500, capture: { gain: 0, offset: 0, binX: 2, binY: 2, subframe: false, x: 0, y: 0, width: 0, height: 0, frameFormat: '' } }
+	// Radians per pixel of a pixel size, in micrometers, binned 2 at 500 mm.
+	const scaleOf = (pixelSize: number) => ((206.265 * pixelSize * 2) / 500) * (Math.PI / (180 * 3600))
+
+	test('takes the pixel size the camera reports, else the one declared for its equipment, else none', () => {
+		expect(darvFrameGeometry({ pixelSize: { x: 3.76, y: 3.76 } }, 5, mount, request)?.scale).toBeCloseTo(scaleOf(3.76), 9)
+		expect(darvFrameGeometry({ pixelSize: { x: 0, y: 0 } }, 4.63, mount, request)?.scale).toBeCloseTo(scaleOf(4.63), 9)
+		expect(darvFrameGeometry({ pixelSize: { x: 0, y: 0 } }, undefined, mount, request)).toBeUndefined()
 	})
 })

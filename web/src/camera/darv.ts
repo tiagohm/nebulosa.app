@@ -153,12 +153,12 @@ function formatPolarError(angle: number) {
 	return arcminutes >= 1 ? `${Number(arcminutes.toPrecision(2))}′` : `${Number((arcminutes * 60).toPrecision(2))}″`
 }
 
-// Returns the polar error a measurement implies in words: "≈ 4.2′ in azimuth", "< 1.0′ in altitude" for an upper bound,
-// where to point when it cannot be estimated, or undefined without an estimate.
+// Returns the polar error a measurement implies in words, such as "≈ 4.2′ in azimuth", where to point when it cannot be
+// estimated, or undefined without an estimate.
 export function darvErrorText(estimate: DarvErrorEstimate | undefined) {
 	if (!estimate) return undefined
 	if (estimate.status === 'geometryDegenerate') return DARV_GEOMETRY_HINTS[estimate.axis]
-	return `${estimate.upperBound ? '<' : '≈'} ${formatPolarError(estimate.magnitude)} in ${estimate.axis}`
+	return `≈ ${formatPolarError(estimate.magnitude)} in ${estimate.axis}`
 }
 
 // Returns the separation drift of a measurement in pixels per second: three decimals, or exponential notation below

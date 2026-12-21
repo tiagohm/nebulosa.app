@@ -37,7 +37,7 @@ import { type OperationDevice, type OperationRegistry, settledResult } from './o
 // stays on between measurements until the finish, which stops it when the operator asks for it and the mount is free.
 // Once the devices are released, the slew-rate preset the runner replaced is restored if the mount is free, and the
 // frame is analyzed on a worker without a sky transform, so the drift is unsigned and in pixels per
-// second. With the focal length of the request, the pixel size the camera reports, and the site and pointing the mount
+// second. With the focal length of the request, the pixel size the camera reports (else the one declared for its equipment), and the site and pointing the mount
 // reported as the exposure started, it is turned into the size of the polar error of the axis adjusted. A session belongs to the server: it survives tab reloads and workspace changes.
 // Durations are seconds, instants Unix milliseconds. Records live in memory, the latest session per camera.
 
@@ -249,6 +249,7 @@ export class DarvSessions {
 		readonly analyzer: Pick<DarvAnalyzer, 'analyze'>,
 		readonly listener: DarvListener,
 		readonly auxiliaryDir: string = tmpdir(),
+		readonly declaredPixelSize: (camera: OperationDevice) => number | undefined = () => undefined,
 	) {}
 
 	// Returns the latest session of every camera.
@@ -438,7 +439,7 @@ export class DarvSessions {
 						clock: { ...SYSTEM_CAMERA_CAPTURE_CLOCK, delay: abortableDelay },
 						framePath: path,
 						listener: (event) => {
-							if (event.type !== 'slewRate' && event.phase === 'exposing') running.geometry = frameGeometry(camera, mount, request)
+							if (event.type !== 'slewRate' && event.phase === 'exposing') running.geometry = darvFrameGeometry(camera, this.declaredPixelSize(session.summary.camera), mount, request)
 							this.#progress(session, generation, event)
 						},
 					},
@@ -598,12 +599,13 @@ export function createDarvRoutes(darv: DarvSessions) {
 }
 
 // Returns where a DARV frame is taken from as its exposure starts: the scale from the focal length of the request, the
-// unbinned pixel size the camera reports (micrometers), and the binning of the frame, with the site the mount reports and
-// the right ascension of date it points at; undefined without a focal length, a pixel size, a site, or a position.
-function frameGeometry(camera: Pick<Camera, 'pixelSize'>, mount: Pick<Mount, 'hasGeographicCoordinate' | 'geographicCoordinate' | 'hasEquatorialCoordinate' | 'equatorialCoordinate'>, request: Pick<DarvMeasurementRequest, 'focalLength' | 'capture'>): Measurement['geometry'] {
+// unbinned pixel size the camera reports, else the one declared for its equipment (micrometers), and the binning of the
+// frame, with the site the mount reports and the right ascension of date it points at; undefined without a focal length,
+// a pixel size, a site, or a position.
+export function darvFrameGeometry(camera: Pick<Camera, 'pixelSize'>, declared: number | undefined, mount: Pick<Mount, 'hasGeographicCoordinate' | 'geographicCoordinate' | 'hasEquatorialCoordinate' | 'equatorialCoordinate'>, request: Pick<DarvMeasurementRequest, 'focalLength' | 'capture'>): Measurement['geometry'] {
 	const { focalLength } = request
-	const pixelSize = camera.pixelSize.x
-	if (focalLength === undefined || !(focalLength > 0) || !(pixelSize > 0) || !mount.hasGeographicCoordinate || !mount.hasEquatorialCoordinate) return undefined
+	const pixelSize = camera.pixelSize.x > 0 ? camera.pixelSize.x : declared
+	if (focalLength === undefined || !(focalLength > 0) || pixelSize === undefined || !(pixelSize > 0) || !mount.hasGeographicCoordinate || !mount.hasEquatorialCoordinate) return undefined
 	const scale = pixelScale(pixelSize * request.capture.binX, focalLength) * ASEC2RAD
 	const { latitude, longitude } = mount.geographicCoordinate
 	return { latitude, longitude, rightAscension: mount.equatorialCoordinate.rightAscension, scale }

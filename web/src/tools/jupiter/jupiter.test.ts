@@ -3,7 +3,7 @@ import type { JupiterEvent, JupiterGrsResponse, JupiterTrack, ServerEvent } from
 import { proxy } from 'valtio'
 import { type SkyClock, skyClock } from '../../sky/clock'
 import type { PlannerIo } from '../planetary/planetary'
-import { createJupiterPlannerState, eventHalfWidth, eventNight, handleJupiterGrsEvent, interpolateTrack, type JupiterGrsState, keepTheirGrs, listedEvents, loadEvents, loadState, PLANET_HALF_WIDTH, play, saveJupiterGrs, saveMineGrs, selectEvent, shownEvents, showJupiterInSky } from './jupiter'
+import { createJupiterPlannerState, eventHalfWidth, eventNight, grsNotice, handleJupiterGrsEvent, interpolateTrack, type JupiterGrsState, keepTheirGrs, listedEvents, loadEvents, loadState, PLANET_HALF_WIDTH, play, saveJupiterGrs, saveMineGrs, selectEvent, shownEvents, showJupiterInSky } from './jupiter'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -200,6 +200,13 @@ describe('helpers', () => {
 })
 
 describe('Great Red Spot model', () => {
+	test('the view asks for the longitude without a model and for an update of a stale one, never assuming one', () => {
+		expect(grsNotice({ status: { quality: 'unconfigured', revision: 0 } })).toMatchObject({ action: "Enter the spot's longitude" })
+		expect(grsNotice({ status: { quality: 'stale', revision: 3, referenceAgeDays: 90 } })).toMatchObject({ action: 'Update it' })
+		expect(grsNotice(grs(1))).toBeUndefined()
+		expect(grsNotice(undefined)).toBeUndefined()
+	})
+
 	test('a refused save keeps the model and saves it over the other tab when asked', async () => {
 		const state = proxy<JupiterGrsState>({ grs: grs(1), saving: false })
 		const model = { longitude: 2, referenceTime: 0, drift: 0 }

@@ -209,8 +209,8 @@ export const TOOL_DEFINITIONS: Readonly<Record<ToolId, ToolDefinition>> = {
 	'jupiter-observing-planner': {
 		id: 'jupiter-observing-planner',
 		label: 'Jupiter Observing Planner',
-		summary: 'Times moon events and Red Spot transits.',
-		description: 'Transits, shadows, occultations, and eclipses of the Galilean moons and Great Red Spot transits, with when your site can watch them.',
+		summary: 'Times moon events; Red Spot once set up.',
+		description: 'Transits, shadows, occultations, and eclipses of the Galilean moons, with when your site can watch them, and Great Red Spot transits once you enter its longitude from current observations, such as ALPO-Japan or JUPOS.',
 		keywords: ['Galilean moons', 'Io', 'Europa', 'Ganymede', 'Callisto', 'Great Red Spot', 'GRS', 'System II', 'transit', 'shadow transit', 'occultation', 'eclipse', 'mutual events', 'Jovian'],
 		icon: 'jupiter',
 		view: JupiterPlanner,

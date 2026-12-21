@@ -372,6 +372,26 @@ export interface JupiterGrsState {
 // Mirror of the Great Red Spot model of the tab.
 export const jupiterGrsState = proxy<JupiterGrsState>({ saving: false })
 
+// Notice of the view about the Great Red Spot model: what the planner lacks, and the action that opens the model's form.
+export interface GrsNotice {
+	readonly text: string
+	readonly action: string
+}
+
+// Returns the notice of the view about the Great Red Spot model: without one, that the spot is neither drawn nor timed,
+// with the action to enter its longitude; with a stale one, that its transits may be off, with the action to update it;
+// undefined while the model is current or not read yet. No model is ever assumed.
+export function grsNotice(grs: Pick<JupiterGrsResponse, 'status'> | undefined): GrsNotice | undefined {
+	switch (grs?.status.quality) {
+		case 'unconfigured':
+			return { text: 'No Great Red Spot model: the spot is not drawn and its transits are not predicted.', action: "Enter the spot's longitude" }
+		case 'stale':
+			return { text: 'The Great Red Spot model is stale: its transits may be off by tens of minutes.', action: 'Update it' }
+		default:
+			return undefined
+	}
+}
+
 // Reads the Great Red Spot model.
 export async function refreshJupiterGrs(state: JupiterGrsState, io: Pick<PlannerIo, 'fetch'> = browserPlannerIo) {
 	try {

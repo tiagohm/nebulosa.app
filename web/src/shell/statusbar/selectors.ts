@@ -122,16 +122,22 @@ export interface DeviceErrorsInput {
 	readonly control: { readonly watched: readonly string[]; readonly errors: Readonly<Record<string, string>> }
 }
 
-// Returns the failures of the devices of the active server connections, in device list order: connect and
-// driver failures of the device store, and refused or failed commands of the control store, each only while
-// its store tracks the connection of the device. A device with both shows the command failure, the more recent one.
+// Returns the failure of a device: its refused or failed command while the control store mirrors the connection of the
+// device, else its connect or driver failure of the device store, its connect failures given by deviceKey; undefined
+// for none. With both it is the command failure, the more recent one.
+export function deviceFailure(device: Pick<DeviceSummary, 'connectionId' | 'id'>, connectErrors: Readonly<Record<string, string>>, control: DeviceErrorsInput['control']): string | undefined {
+	return (control.watched.includes(device.connectionId) ? control.errors[device.id] : undefined) ?? connectErrors[summaryKey(device)]
+}
+
+// Returns the failures of the devices of the active server connections, in device list order (deviceFailure), each
+// only while the device store tracks the connection of the device.
 export function scopedDeviceErrors({ serverIds, devices, control }: DeviceErrorsInput): DeviceError[] {
 	const errors: DeviceError[] = []
 
 	for (const device of devices.devices) {
 		const { connectionId } = device
 		if (!serverIds.includes(connectionId) || !devices.watched.includes(connectionId)) continue
-		const message = (control.watched.includes(connectionId) ? control.errors[device.id] : undefined) ?? devices.errors[summaryKey(device)]
+		const message = deviceFailure(device, devices.errors, control)
 		if (message) errors.push({ connectionId, deviceId: device.id, name: device.name, message })
 	}
 

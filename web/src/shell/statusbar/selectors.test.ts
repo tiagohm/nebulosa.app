@@ -18,6 +18,7 @@ import {
 	connectionLabel,
 	coverChip,
 	deviceChip,
+	deviceFailure,
 	domeChip,
 	flatPanelChip,
 	focuserChip,
@@ -159,6 +160,14 @@ describe('scoped device errors', () => {
 
 	test('ignores errors of devices that are not listed on the connection', () => {
 		expect(scopedDeviceErrors({ serverIds: ['A'], devices: { watched: ['A'], devices, errors: { 'A:x9': 'Gone', 'B:m1': 'Other connection' } }, control: { watched: ['A'], errors: {} } })).toEqual([])
+	})
+
+	test('a device fails with its refused command, else its connect failure, the command one only while the control store mirrors its connection', () => {
+		expect(deviceFailure(MOUNT, { 'A:m1': 'Timed out' }, { watched: ['A'], errors: { m1: 'Refused' } })).toBe('Refused')
+		expect(deviceFailure(MOUNT, {}, { watched: ['A'], errors: { m1: 'Refused' } })).toBe('Refused')
+		expect(deviceFailure(MOUNT, { 'A:m1': 'Timed out' }, { watched: ['A'], errors: {} })).toBe('Timed out')
+		expect(deviceFailure(MOUNT, {}, { watched: ['B'], errors: { m1: 'Refused' } })).toBeUndefined()
+		expect(deviceFailure(MOUNT, {}, { watched: ['A'], errors: {} })).toBeUndefined()
 	})
 })
 

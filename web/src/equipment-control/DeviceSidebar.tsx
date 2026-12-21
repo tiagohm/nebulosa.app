@@ -2,6 +2,7 @@ import { type KeyboardEvent, useState } from 'react'
 import { useSnapshot } from 'valtio'
 import { type DeviceView, summaryKey } from '../equipment/equipment'
 import { deviceBusy, operationsState } from '../operations'
+import { deviceFailure } from '../shell/statusbar/selectors'
 import { List, ListItem } from '../ui/List'
 import { Select } from '../ui/Select'
 import { TextInput } from '../ui/TextInput'
@@ -21,7 +22,7 @@ export interface DeviceListProps {
 	readonly groups: readonly DeviceGroup[]
 	// Name of each open connection, by server connection id; the devices are listed under it when there are several.
 	readonly connectionNames: Readonly<Record<string, string>>
-	// Device runtime of the connections, for pending connect requests and errors.
+	// Device runtime of the connections, for pending connect requests and connect failures.
 	readonly runtime: DeviceView
 	// Group shown, if any.
 	readonly selected?: DeviceGroup
@@ -29,7 +30,8 @@ export interface DeviceListProps {
 	readonly onSelect: (group: DeviceGroup) => void
 }
 
-// Returns the activity of a group, from the states, operations, and requests of its interfaces.
+// Returns the activity of a group, from the states, operations, requests, and failures of its interfaces: a refused or
+// failed command marks it as an error as a connect failure does, the failures the status bar counts (deviceFailure).
 export function useActivity(runtime: DeviceView) {
 	const control = useSnapshot(controlRuntime)
 	const operations = useSnapshot(operationsState)
@@ -37,7 +39,7 @@ export function useActivity(runtime: DeviceView) {
 	return (group: DeviceGroup) => {
 		// The writes of INDI properties name the physical device when no interface manages it.
 		const busy = group.devices.some((device) => deviceBusy(operations, device.connectionId, device.id)) || (group.indi !== undefined && deviceBusy(operations, group.indi.connectionId, group.hardwareId))
-		const error = group.devices.map((device) => runtime.errors[summaryKey(device)]).find(Boolean)
+		const error = group.devices.map((device) => deviceFailure(device, runtime.errors, control)).find(Boolean)
 		return groupActivity(group, control.states, busy, group.primary && runtime.pending[summaryKey(group.primary)], error)
 	}
 }

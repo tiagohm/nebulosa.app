@@ -297,6 +297,21 @@ describe('frames', () => {
 		expect(registry.snapshot().sources[0]).toMatchObject({ latestFrameId: undefined, latestAvailableFrameId: 'session:1', latestRestored: true, count: 1 })
 	})
 
+	test('a captured frame publishes the optics and binning its capture used, which give its image scale', async () => {
+		const { registry } = setup()
+		const frame = { sessionId: 'session', connectionId: 'connection', deviceId: 'camera', cameraName: 'Camera', time: 0, frameType: 'LIGHT' as const }
+		const settings = { binX: 2, binY: 2, gain: 100, offset: 10, readoutMode: '' }
+		registry.written({ ...frame, generation: 1, path: join(root, 'optics-1.fits') }, 'saved', { ...settings, optics: { focalLength: 400, pixelSize: { x: 3.76, y: 3.76 } } })
+		registry.written({ ...frame, generation: 2, path: join(root, 'optics-2.fits') }, 'saved', settings)
+		registry.written({ ...frame, generation: 3, path: join(root, 'optics-3.fits') }, 'saved')
+
+		const [third, second, first] = (await registry.recent('connection', 'camera')).frames
+		expect(first).toMatchObject({ optics: { focalLength: 400, pixelSize: { x: 3.76, y: 3.76 } }, binning: { x: 2, y: 2 } })
+		expect(second.optics).toBeUndefined()
+		expect(second.binning).toEqual({ x: 2, y: 2 })
+		expect(third.binning).toBeUndefined()
+	})
+
 	test('a latest frame being saved joins the saved frames once written, even after a newer frame', async () => {
 		const { registry, preview, images } = setup()
 		const path = join(root, 'writing-1.fits')

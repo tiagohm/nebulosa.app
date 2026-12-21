@@ -7,7 +7,7 @@ import type { AppDatabase } from './database'
 import { type EquipmentResolver, NO_EQUIPMENT } from './equipment'
 import type { FrameMetrics } from './framemetrics.analysis'
 import { errorResponse } from './http'
-import type { ImageAcquisition, ImageInfo, ImageStore } from './images'
+import type { Binning, ImageAcquisition, ImageInfo, ImageStore } from './images'
 import type { OperationDevice } from './operations'
 import { ClientPresence } from './websocket'
 
@@ -275,6 +275,11 @@ export interface CaptureFrameSummary {
 	readonly acquisition?: ImageAcquisition
 	// What Frame Metrics measured of the frame; absent when it was not measured.
 	readonly metrics?: FrameMetrics
+	// Optics the frame was taken through, which give its image scale with its binning; absent for a frame of another
+	// operation, or one whose capture named no focal length.
+	readonly optics?: FrameOptics
+	// Binning its capture requested; absent for a frame of another operation.
+	readonly binning?: Binning
 	// Whether the frame has a thumbnail, served by GET /api/capture-frames/frames/:frameId/thumbnail; absent when not.
 	readonly thumbnail?: true
 	// Name of the saved file, without its directory; absent when only previewed.
@@ -1229,8 +1234,34 @@ export class CaptureFrameRegistry implements Disposable {
 
 	// Returns a frame of a camera as published, named by the device of the camera now.
 	#summary({ connectionId, deviceId }: SourceEntry, frame: FrameEntry): CaptureFrameSummary {
-		const { frameId, origin, sequence, revision, cameraName, sessionId, generation, time, frameType, width, height, channels, bitpix, cfa, acquisition, metrics, thumbnail, path, file, imageId } = frame
-		return { frameId, origin, sequence, revision, connectionId, deviceId, cameraName, sessionId, generation, time, frameType, width, height, channels, bitpix, cfa, acquisition, metrics, ...(thumbnail && { thumbnail }), fileName: path && basename(path), file, imageId, ...this.#availability(frame) }
+		const { frameId, origin, sequence, revision, cameraName, sessionId, generation, time, frameType, width, height, channels, bitpix, cfa, acquisition, metrics, capture, thumbnail, path, file, imageId } = frame
+		return {
+			frameId,
+			origin,
+			sequence,
+			revision,
+			connectionId,
+			deviceId,
+			cameraName,
+			sessionId,
+			generation,
+			time,
+			frameType,
+			width,
+			height,
+			channels,
+			bitpix,
+			cfa,
+			acquisition,
+			metrics,
+			...(capture?.optics && { optics: capture.optics }),
+			...(capture && { binning: { x: capture.binX, y: capture.binY } }),
+			...(thumbnail && { thumbnail }),
+			fileName: path && basename(path),
+			file,
+			imageId,
+			...this.#availability(frame),
+		}
 	}
 
 	// Returns a camera as published.

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { CaptureFrameSummary } from 'api'
-import { captureFrameThumbnailUrl, DEVIATION_MIN_FRAMES, frameDeviation } from './captureframes'
+import { captureFrameThumbnailUrl, DEVIATION_MIN_FRAMES, frameDeviation, knownCaptureFrame } from './captureframes'
 
 // A saved light frame of a session, measured with a half-flux diameter when one is given.
 function frame(generation: number, hfd?: number, sessionId = 'session'): CaptureFrameSummary {
@@ -34,6 +34,14 @@ test('the deviation of a frame is taken over the measured frames of its session,
 	expect(frameDeviation([...frames.slice(0, DEVIATION_MIN_FRAMES - 1), frames[0]], frames[0])).toBeUndefined()
 	// A median of an even count is the mean of the two middle values.
 	expect(frameDeviation([...frames, frame(8, 3)], frames[4])).toMatchObject({ median: 2.05, count: 6 })
+})
+
+test('a frame the tab fetched is found as the latest frame of its camera or among its saved frames', () => {
+	const state = { latest: { camera: frame(3) }, frames: { camera: [frame(2), frame(1)] } }
+	expect(knownCaptureFrame(state, 'camera', 'session:3')?.generation).toBe(3)
+	expect(knownCaptureFrame(state, 'camera', 'session:1')?.generation).toBe(1)
+	expect(knownCaptureFrame(state, 'camera', 'session:9')).toBeUndefined()
+	expect(knownCaptureFrame(state, 'other', 'session:3')).toBeUndefined()
 })
 
 test('the thumbnail of a frame is a route of the frame', () => {

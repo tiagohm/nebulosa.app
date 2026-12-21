@@ -1,4 +1,4 @@
-import type { DeviceSummary, FrameMetrics, GuidingSessionSummary } from 'api'
+import type { DeviceSummary, GuidingSessionSummary } from 'api'
 import { cn } from 'cn'
 import { type ReactNode, useEffect } from 'react'
 import { useSnapshot } from 'valtio'
@@ -10,7 +10,7 @@ import { FrameMetricsGraph } from '../camera/FrameMetricsGraph'
 import { GUIDING_STATE_LABELS, guidingRunning, guidingRuntime } from '../camera/guiding'
 import { GuidingGraphs } from '../camera/GuidingGraphs'
 import { useRoleDevice } from '../equipment/useEquipment'
-import { formatCount, formatFixed, MISSING } from '../format'
+import { formatCount, formatFixed } from '../format'
 import { mountPointingRuntime } from '../mountpointing/mountpointing'
 import { PointingMapView } from '../mountpointing/PointingMapView'
 import { guidingValue } from '../shell/statusbar/selectors'
@@ -21,8 +21,9 @@ import { ProgressBar } from '../ui/ProgressBar'
 import { TabStrip } from '../ui/TabStrip'
 import { type BottomView, cameraBottomViews, chooseBottomView, followAutoFocus, followGuidingCalibration } from './bottomview'
 import { useCameraOperationContext } from './cameracontext'
-import { captureFramesState, frameSourceKey, listedFrameCount } from './captureframes'
+import { captureFramesState, frameSourceKey, knownCaptureFrame, listedFrameCount } from './captureframes'
 import { CaptureFramesCarousel } from './CaptureFramesCarousel'
+import { frameReadings } from './framereadings'
 import { type ImageDocument, imagesState, selectImageTool } from './images'
 import { openCameraTool } from './opencameratool'
 import { cameraToolsFor, IMAGE_TOOL_DEFINITIONS, type ImageToolId } from './tools'
@@ -181,13 +182,6 @@ function EmptyView({ children }: { readonly children: ReactNode }) {
 	return <p className="m-0 px-2 py-6 text-center text-sm leading-5 text-ink-300">{children}</p>
 }
 
-// Readings of the latest measured frame the frame line shows, each against the median of its session.
-const LINE_READINGS: readonly { readonly label: string; readonly value: (metrics: FrameMetrics) => number | undefined; readonly digits: number; readonly unit?: string; readonly relative?: boolean }[] = [
-	{ label: 'HFD', value: (metrics) => metrics.hfd, digits: 2 },
-	{ label: 'Stars', value: (metrics) => metrics.stars, digits: 0, relative: true },
-	{ label: 'Bkg', value: (metrics) => metrics.background * 100, digits: 2, unit: ' %', relative: true },
-]
-
 // Props of the frame line.
 interface FrameLineProps {
 	// Key of the camera of the tab.
@@ -197,16 +191,21 @@ interface FrameLineProps {
 }
 
 // Frame line of a camera tab: what happens now, in one row. The capture with its exposure progress and its frame, with
-// the HFD, stars, and background of the latest measured frame, each with how it stands against the median of the
-// frames of its capture; or, while an Auto Focus runs, its step and the HFD of its latest sample; and the guiding RMS
+// the readings of the latest measured frame (frameReadings: HFD, FWHM, stars, and background, in arcseconds and ADU once
+// its frame says its optics and BITPIX), each with how it stands against the median of the frames of its capture, which
+// share its optics; or, while an Auto Focus runs, its step and the HFD of its latest sample; and the guiding RMS
 // while a session runs. A part with nothing to say is left out, and the line is empty while the camera is idle and has
 // measured nothing.
 function FrameLine({ cameraKey: key, guiding }: FrameLineProps) {
 	const capture = useSnapshot(captureRuntime).sessions[key]
 	const autoFocus = useSnapshot(autoFocusRuntime).sessions[key]
 	const samples = useSnapshot(frameMetricsRuntime).cameras[key]?.samples
+	const frames = useSnapshot(captureFramesState)
 	const latest = samples?.at(-1)
-	const session = latest && samples ? samples.filter((sample) => sample.sessionId === latest.sessionId).map((sample) => sample.metrics) : []
+	const frame = latest && knownCaptureFrame(frames, frameSourceKey(latest.connectionId, latest.deviceId), latest.frameId)
+	const readings = latest ? frameReadings(latest.metrics, frame) : []
+	// Readings of every measured frame of the capture of the latest one, in the units of the latest one.
+	const session = latest && samples ? samples.filter((sample) => sample.sessionId === latest.sessionId).map((sample) => frameReadings(sample.metrics, frame)) : []
 	const capturing = capture && captureRunning(capture)
 	const focusing = !capturing && autoFocus && autoFocusRunning(autoFocus) ? autoFocus : undefined
 	const sample = focusing?.lastMeasurement
@@ -245,20 +244,19 @@ function FrameLine({ cameraKey: key, guiding }: FrameLineProps) {
 			)}
 			{latest && !focusing && (
 				<span className="flex min-w-0 flex-none items-center gap-x-3" title={`Frame #${latest.generation}, against the median of the frames measured in its capture`}>
-					{LINE_READINGS.map(({ label, value, digits, unit, relative }) => {
-						const reading = value(latest.metrics)
+					{readings.map(({ label, text, value, digits, unit, relative }, index) => {
 						const deviation = deviationCaption(
 							deviationFromMedian(
-								reading,
-								session.flatMap((each) => value(each) ?? []),
+								value,
+								session.flatMap((each) => each[index].value ?? []),
 							),
-							{ digits, relative, bare: true },
+							{ digits, unit, relative, bare: true },
 						)
 
 						return (
 							<span key={label} className="flex items-baseline gap-1.5">
 								{label}
-								<span className="font-mono text-ink-100 tabular-nums">{reading === undefined ? MISSING : `${formatFixed(reading, digits)}${unit ?? ''}`}</span>
+								<span className="font-mono text-ink-100 tabular-nums">{text}</span>
 								{deviation && <span className="font-mono tabular-nums">{deviation}</span>}
 							</span>
 						)

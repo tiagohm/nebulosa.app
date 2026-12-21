@@ -102,6 +102,13 @@ export interface ListedFrames {
 	readonly frames: Readonly<Record<string, readonly unknown[]>>
 }
 
+// Returns the frame of a camera (by its key) the tab has fetched: its latest frame, else one of its saved frames; undefined
+// when the tab holds neither, such as an older frame no page fetched yet.
+export function knownCaptureFrame(state: { readonly latest: Readonly<Record<string, CaptureFrameSummary>>; readonly frames: Readonly<Record<string, readonly CaptureFrameSummary[]>> }, key: string, frameId: string): CaptureFrameSummary | undefined {
+	const latest = state.latest[key]
+	return latest?.frameId === frameId ? latest : state.frames[key]?.find((frame) => frame.frameId === frameId)
+}
+
 // Returns how many frames the strip of a camera (by its key) lists once every page is fetched: its saved frames, and its
 // latest frame when that one is a preview not saved, which only the Latest card shows; undefined while the camera has
 // neither a summary nor fetched frames.
